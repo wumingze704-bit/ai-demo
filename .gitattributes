@@ -1,0 +1,13 @@
+# ============================================================
+# 二进制文件：禁止换行转换 / 文本 diff（防止 Windows 下 core.autocrlf=true 损坏生成文件）
+# 说明：backend/data/seed/*.pdf|*.xlsx 由 scripts/seed_data.py 生成，属于二进制样例数据
+# ============================================================
+
+*.pdf binary
+*.xlsx binary
+*.docx binary
+*.sqlite binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary

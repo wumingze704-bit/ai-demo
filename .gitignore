@@ -1,0 +1,57 @@
+# ============================================================
+# 不纳入 git 管理（本地保留）：
+#   1) 设计文档  design/
+#   2) 本地配置文件 / 凭据
+#   3) 本地数据与运行产物
+# 只提交代码与可公开的示例文件（如 .env.example）
+# ============================================================
+
+# ---------- 设计文档（本地保留，不入库） ----------
+/design/
+
+# ---------- AI 工作流文档 / Skill（本地保留，不入库；不让它们出现在 git 状态里变色） ----------
+# 规则 + Skill（.clinerules/progress-tracker.md、.clinerules/skills/**/SKILL.md）
+/.clinerules/
+# 进度/交接文档（process / progress）
+/PROGRESS.md
+# 实施任务清单
+/TASKS.md
+# 设计问题报告（design-issues.md）
+/reports/
+
+# ---------- 本地配置（环境/部署/应用私有配置） ----------
+.env
+.env.*
+!.env.example
+*.env
+*.env.local
+config.local.*
+*.local.yml
+*.local.yaml
+*.local.json
+application-local.yml
+application-local.yaml
+*-local.yml
+*-local.yaml
+
+# ---------- 凭据 / 密钥 ----------
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+secrets.*
+.ssh/
+
+# ---------- 本地数据 / 缓存 / 运行产物 ----------
+backend/data/*.sqlite
+backend/data/qdrant/
+*.log
+.pytest_cache/
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/

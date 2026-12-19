@@ -1,0 +1,189 @@
+{
+  "version": "1.0",
+  "generated_by": "backend/app/scripts/seed_data.py",
+  "note": "示例数据（mock），非真实行情；供 fetch_market_sentiment 工具与评测使用",
+  "windows": [
+    "1d",
+    "7d",
+    "30d"
+  ],
+  "scenarios": {
+    "normal": {
+      "600519": {
+        "stock_code": "600519",
+        "stock_name": "贵州茅台",
+        "scenario": "normal",
+        "items": [
+          {
+            "type": "announcement",
+            "title": "2026 年第三季度报告披露安排公告",
+            "summary": "公司拟于 2026-10-30 披露 2026 年第三季度报告。",
+            "sentiment": "neutral",
+            "window": "7d",
+            "published_at": "2026-10-28",
+            "source": "巨潮资讯（mock）"
+          },
+          {
+            "type": "capital_flow",
+            "title": "主力资金小幅净流入",
+            "summary": "近 1 日主力资金净流入约 1.2 亿元（示例）。",
+            "sentiment": "positive",
+            "window": "1d",
+            "published_at": "2026-10-30",
+            "source": "交易所公开数据（mock）"
+          },
+          {
+            "type": "news",
+            "title": "机构观点：旺季动销平稳",
+            "summary": "多家机构认为公司渠道库存健康、批价稳定（示例）。",
+            "sentiment": "positive",
+            "window": "30d",
+            "published_at": "2026-10-15",
+            "source": "财经资讯（mock）"
+          }
+        ],
+        "sources": [
+          "交易所公开数据（mock）",
+          "巨潮资讯（mock）",
+          "财经资讯（mock）"
+        ],
+        "confidence": 0.82,
+        "degraded": false,
+        "risk_flags": []
+      },
+      "300750": {
+        "stock_code": "300750",
+        "stock_name": "宁德时代",
+        "scenario": "normal",
+        "items": [
+          {
+            "type": "announcement",
+            "title": "关于储能业务进展的自愿性公告",
+            "summary": "公司披露储能系统订单与产能建设进展（示例）。",
+            "sentiment": "positive",
+            "window": "7d",
+            "published_at": "2026-10-26",
+            "source": "巨潮资讯（mock）"
+          },
+          {
+            "type": "capital_flow",
+            "title": "北向资金净流入",
+            "summary": "近 1 日北向资金净流入约 2.4 亿元（示例）。",
+            "sentiment": "positive",
+            "window": "1d",
+            "published_at": "2026-10-30",
+            "source": "交易所公开数据（mock）"
+          },
+          {
+            "type": "news",
+            "title": "行业月度数据：动力电池装机量同比增长",
+            "summary": "行业协会数据显示动力电池装机量同比保持增长（示例）。",
+            "sentiment": "positive",
+            "window": "30d",
+            "published_at": "2026-10-12",
+            "source": "财经资讯（mock）"
+          }
+        ],
+        "sources": [
+          "交易所公开数据（mock）",
+          "巨潮资讯（mock）",
+          "财经资讯（mock）"
+        ],
+        "confidence": 0.8,
+        "degraded": false,
+        "risk_flags": []
+      }
+    },
+    "high_risk": {
+      "600519": {
+        "stock_code": "600519",
+        "stock_name": "贵州茅台",
+        "scenario": "high_risk",
+        "items": [
+          {
+            "type": "announcement",
+            "title": "关于股东减持计划的预披露公告",
+            "summary": "持股 5% 以上股东拟在未来 3 个月内减持不超过 0.5% 股份（示例）。",
+            "sentiment": "negative",
+            "window": "7d",
+            "published_at": "2026-10-27",
+            "source": "巨潮资讯（mock）"
+          },
+          {
+            "type": "capital_flow",
+            "title": "主力资金小幅净流出",
+            "summary": "近 1 日主力资金净流出约 0.9 亿元（示例）。",
+            "sentiment": "negative",
+            "window": "1d",
+            "published_at": "2026-10-30",
+            "source": "交易所公开数据（mock）"
+          },
+          {
+            "type": "news",
+            "title": "渠道调研：批价短期承压",
+            "summary": "部分区域批价出现小幅回落（示例）。",
+            "sentiment": "negative",
+            "window": "30d",
+            "published_at": "2026-10-18",
+            "source": "财经资讯（mock）"
+          }
+        ],
+        "sources": [
+          "交易所公开数据（mock）",
+          "巨潮资讯（mock）",
+          "财经资讯（mock）"
+        ],
+        "confidence": 0.78,
+        "degraded": false,
+        "risk_flags": [
+          "major_negative_news"
+        ]
+      },
+      "300750": {
+        "stock_code": "300750",
+        "stock_name": "宁德时代",
+        "scenario": "high_risk",
+        "items": [
+          {
+            "type": "announcement",
+            "title": "关于债务结构与偿债压力的提示性公告",
+            "summary": "报告期末资产负债率升至 85.0%（示例），短期有息负债规模较大。",
+            "sentiment": "negative",
+            "window": "7d",
+            "published_at": "2026-10-29",
+            "source": "巨潮资讯（mock）"
+          },
+          {
+            "type": "capital_flow",
+            "title": "主力资金大幅净流出",
+            "summary": "近 1 日主力资金净流出约 6.8 亿元（示例）。",
+            "sentiment": "negative",
+            "window": "1d",
+            "published_at": "2026-10-30",
+            "source": "交易所公开数据（mock）"
+          },
+          {
+            "type": "news",
+            "title": "评级机构提示高杠杆风险",
+            "summary": "评级机构关注公司扩产带来的融资成本与偿债压力（示例）。",
+            "sentiment": "negative",
+            "window": "30d",
+            "published_at": "2026-10-20",
+            "source": "财经资讯（mock）"
+          }
+        ],
+        "sources": [
+          "交易所公开数据（mock）",
+          "巨潮资讯（mock）",
+          "财经资讯（mock）"
+        ],
+        "confidence": 0.86,
+        "degraded": false,
+        "risk_flags": [
+          "high_debt",
+          "major_negative_news"
+        ]
+      }
+    }
+  }
+}

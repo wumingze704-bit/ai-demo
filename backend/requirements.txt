@@ -1,0 +1,32 @@
+# stock-agent-demo 后端依赖
+# 设计目标：Python 3.12（design/docs/01-architecture.md §1.2）；当前代码保持 3.11+ 兼容
+# 安装：cd backend && pip install -r requirements.txt
+
+# --- Web / 校验 ---
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2.7
+pydantic-settings>=2.4
+python-multipart>=0.0.9
+
+# --- Agent 编排 / 状态持久化 ---
+langgraph>=0.2.60
+langgraph-checkpoint-sqlite>=2.0.0
+aiosqlite>=0.20
+
+# --- 检索（向量 + 关键词 + 解析） ---
+qdrant-client>=1.12
+rank-bm25>=0.2.2
+openpyxl>=3.1
+pdfplumber>=0.11
+
+# --- HTTP / 缓存（Redis 可选，不填用内存） ---
+httpx>=0.27
+redis>=5.0
+
+# --- 示例数据生成（scripts/seed_data.py 生成样例 PDF） ---
+reportlab>=4.2
+
+# --- 测试 ---
+pytest>=8.0
+pytest-asyncio>=0.24
