@@ -4,7 +4,7 @@
 
 ## 设计正文在哪
 
-- 设计文档入口：`design/README.md`（本地目录，已被 `.gitignore` 忽略，**不纳入 git**）
+- 设计文档入口：`design/README.md`（已随仓库提交）
 - 唯一事实来源（SSOT）：`design/docs/` 共 22 篇解耦文档（`00-goals.md` … `21-mapping.md`）
 - 契约类文档（只允许引用，不允许私自改口径）：
   - `design/docs/13-data-model.md`（SQLite 14 表 + Qdrant 2 集合）
@@ -38,5 +38,5 @@
 
 - 项目介绍 / 启动方式：`README.md`
 - 跨窗口交接：`HANDOVER.md`
-- 进度与任务清单（本地，不纳入 git）：`PROGRESS.md`、`TASKS.md`
+- 进度与任务清单（随仓库提交）：`PROGRESS.md`、`TASKS.md`
 - 按需合并单文件：`python design\tools\merge_design_docs.py`（生成 `design.full.md`，用完可删，默认不保留）

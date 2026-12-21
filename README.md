@@ -2,7 +2,7 @@
 
 > 多源股票舆情与财报深度分析 **Multi-Agent 助手**（FastAPI + LangGraph + Hybrid RAG + Harness 校验 + 人机协同）
 >
-> 状态：**W0 脚手架与文档已完成**（详见本地 `PROGRESS.md` / `TASKS.md` / `HANDOVER.md`，均不纳入 git）
+> 状态：**W0 脚手架与文档 + W1 数据与检索底座 + W2 核心基础设施已完成**（详见 `PROGRESS.md` / `TASKS.md` / `HANDOVER.md` 与 `design/README.md`，均已随仓库提交）
 
 ## 30 秒版项目介绍
 
@@ -54,7 +54,7 @@
 ```
 ai-demo/
 ├── README.md / HANDOVER.md / DESIGN_SPEC.md
-├── .gitignore                       # 忽略 design/、.env、*.pem、sqlite、qdrant 数据等
+├── .gitignore                       # 忽略 .env、*.pem、sqlite、qdrant 本地数据、.clinerules、reports 等
 ├── deploy/
 │   ├── docker-compose.qdrant.yml    # W1：Qdrant 单容器（全部占位符）
 │   └── qdrant/production.yaml       # W1：标量量化 int8 配置
@@ -168,7 +168,7 @@ W4 落地后在本节写入首份评测报告（`evals/run_eval.py --mode mock`�
 
 ## 已知不足 / 后续计划
 
-- `app/main.py`、`core/`、`db/`、`rag/`、`tools/`、`agents/`、`evals/` 均为 W1–W4 待实现模块（见本地 `TASKS.md`）。
+- `db/`、`rag/`、`core/`、`tools/` 已在 W1/W2 落地（126 项单测通过）；`app/main.py`、`agents/` 待 W3，`evals/` 待 W4（见 `TASKS.md`）。
 - 示例数据为 mock（2 家公司 × 2 期），非真实行情；真实数据接入需替换 `seed_data.py` + 外部 API。
 - 前端工作台 W5 待建；可选扩展（Tool Search / LoRA / 压测 / MCP / Docker）见设计文档 §十二 与 `TASKS.md` W6。
 - 当前本机 Python 为 3.11.9（设计目标 3.12），代码保持 3.11+ 兼容。
@@ -177,7 +177,7 @@ W4 落地后在本节写入首份评测报告（`evals/run_eval.py --mode mock`�
 
 | 文件 | 说明 |
 | --- | --- |
-| `DESIGN_SPEC.md` | 设计规格书指针（设计正文在本地 `design/README.md`，**不纳入 git**） |
+| `DESIGN_SPEC.md` | 设计规格书指针（设计正文在 `design/README.md`，已随仓库提交） |
 | `HANDOVER.md` | 跨窗口 AI 编程交接文档（每个窗口结束更新） |
-| `PROGRESS.md` / `TASKS.md` | 本地进度与任务清单（不纳入 git，见 `.gitignore`） |
+| `PROGRESS.md` / `TASKS.md` | 进度与任务清单（已随仓库提交，见 `.gitignore`） |
 | `backend/.env.example` | 环境变量全量占位符（契约 §八） |

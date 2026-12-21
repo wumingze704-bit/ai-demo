@@ -1,21 +1,17 @@
 # ============================================================
 # 不纳入 git 管理（本地保留）：
-#   1) 设计文档  design/
-#   2) 本地配置文件 / 凭据
-#   3) 本地数据与运行产物
-# 只提交代码与可公开的示例文件（如 .env.example）
+#   1) 本地配置文件 / 凭据
+#   2) 本地数据与运行产物
+#   3) AI 工作流私有规则 / 设计问题报告（.clinerules/、reports/）
+# 纳入 git 管理：代码、示例文件（如 .env.example）、设计文档 design/、TASKS.md、PROGRESS.md
 # ============================================================
 
-# ---------- 设计文档（本地保留，不入库） ----------
-/design/
+# ---------- design 自动生成的合并单文件（派生自 docs，不保留） ----------
+design/design.full.md
 
 # ---------- AI 工作流文档 / Skill（本地保留，不入库；不让它们出现在 git 状态里变色） ----------
 # 规则 + Skill（.clinerules/progress-tracker.md、.clinerules/skills/**/SKILL.md）
 /.clinerules/
-# 进度/交接文档（process / progress）
-/PROGRESS.md
-# 实施任务清单
-/TASKS.md
 # 设计问题报告（design-issues.md）
 /reports/
 

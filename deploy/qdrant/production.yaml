@@ -1,0 +1,25 @@
+# Qdrant 生产配置示例（契约：design/docs/01-architecture.md §1.3、14-project-layout.md）
+# 由 deploy/docker-compose.qdrant.yml 只读挂载到容器 /qdrant/config/production.yaml。
+# 红线 1：本文件不写任何密钥 / 真实主机；API Key 由 compose 的 environment
+#         `QDRANT__SERVICE__API_KEY=${QDRANT_API_KEY}` 注入。
+log_level: INFO
+telemetry_disabled: true
+
+storage:
+  # 容器内存储路径；宿主机目录由 compose volume 映射（${QDRANT_DATA_DIR}:/qdrant/storage）
+  storage_path: ./storage
+  snapshots_path: ./snapshots
+
+service:
+  host: 0.0.0.0
+  http_port: 6333
+  grpc_port: 6334
+  # api_key 不写在这里：只通过环境变量 QDRANT__SERVICE__API_KEY 注入（红线 1）
+
+# 标量量化（int8）：向量内存约为 float32 的 1/4，配合 Rerank 保召回；
+# 集合创建时也可以用 scalar_quantization 单独指定（见 backend/app/db/vector_store.py，remote 模式）
+quantization:
+  scalar:
+    type: int8
+    quantile: 0.99
+    always_ram: true
