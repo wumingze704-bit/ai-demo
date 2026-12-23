@@ -1,123 +1,109 @@
-# 📂 设计文档地图（DESIGN DOC MAP）
+# 设计文档地图
 
-> **项目**：`stock-agent-demo` — 多源股票舆情与财报深度分析 Multi-Agent 助手
-> **结构**：设计文档拆分为 `docs/` 下 22 篇解耦文档
-> **唯一事实来源（SSOT）**：`design/docs/`。改设计请改 `docs/`；需要单文件时用脚本按需生成（默认不保留合并产物，避免出现第二份事实来源）。
-
----
-
-## 1. 为什么拆分、如何解耦
-
-单文件 771 行不好维护也不好喂给 AI。拆分遵循 5 条原则：
-
-1. **一文档一关注点**：契约（数据模型/接口/红线）与模块设计（意图/记忆/RAG/Harness…）与过程文档（路线图/面试要点）分开，互不混写。
-2. **契约先行（SSOT）**：`13-data-model.md`、`15-api-sse-env.md`、`16-redlines.md` 为“契约类”文档——**只允许引用，不允许各模块私自改口径**；改契约 = 先写问题报告并经用户确认（见 §6）+ 通知所有下游文档 + 跑评测回归（`17-eval.md`）。
-3. **模块之间不互相引用实现细节**：模块文档只引用契约 id（例如“按 §13 的表结构”），避免 A 改了导致 B 失效。
-4. **编号即锚点**：各篇标题保留原章节编号（§1、§4.1、§4.6…），交叉引用写 `§4.6 + 文件名`，用搜索就能定位；原“附录：考点→章节映射”保留在 `21-mapping.md`。
-5. **每篇头部声明元信息**：原章节 / 实现窗口 / 对应代码 / 依赖 / 被依赖 / 对应面试考点——AI 读文档时能知道“我该只看这几篇”。
+> **项目**：`stock-agent-demo` — 股票财报与舆情分析多 Agent 助手
+> **唯一事实来源**：`design/docs/`（10 篇阶段文档 + 1 篇契约 `contracts.md`）。
+> **派生副本**：`design/txt/`（txt 格式）和 `design/design.full.md`（`python design\tools\merge_design_docs.py` 生成）都是导出物，不是依据；改设计只改 `design/docs/`，改完重新导出。
 
 ---
 
-## 2. 文档地图（22 篇）
+## 1. 怎么用：一个阶段 = 一篇设计 + 一节任务 + 一节必学目录
 
-| 文件 | 原章节 | 内容 | 类型 | 实现窗口 |
-| --- | --- | --- | --- | --- |
-| [00-goals.md](docs/00-goals.md) | §〇 | 设计目标、面试叙事、核心机制清单 | 总览 | W0 |
-| [01-architecture.md](docs/01-architecture.md) | §一 | 总体架构、技术选型、模型路由表、Qdrant 部署（脱敏） | 架构 | W0/W1 |
-| [02-flow.md](docs/02-flow.md) | §二 | 端到端 14 步业务流转（面试可逐步讲） | 流程 | W3 |
-| [03-graph.md](docs/03-graph.md) | §三 | GraphState 字段、16 个节点职责与连边、interrupt 恢复 | 流程 | W3 |
-| [04-intent-routing.md](docs/04-intent-routing.md) | §4.1 | 意图枚举、四层识别、置信度/澄清/兜底、缓存 | 模块 | W3 |
-| [05-memory-context.md](docs/05-memory-context.md) | §4.2–4.3 | 短期/长期记忆、压缩、上下文组装与 Prompt Cache | 模块 | W3 |
-| [06-rag.md](docs/06-rag.md) | §4.4 | 离线解析/切分/版本、在线多路召回 RRF Rerank、兜底、引用 | 模块 | W1/W4 |
-| [07-tools.md](docs/07-tools.md) | §4.5 | 工具注册表、内置 5 工具、SafeToolExecutor 执行链、Tool Search 预留 | 模块 | W2 |
-| [08-harness.md](docs/08-harness.md) | §4.6 | 五层校验（Schema/引用/数值/Reflection/合规）、防链式幻觉 | 模块 | W3 |
-| [09-streaming-compliance.md](docs/09-streaming-compliance.md) | §4.7 | SSE 状态机、缓冲攒批、滑动窗口敏感词、撤回与免责声明 | 模块 | W2/W3 |
-| [10-observability.md](docs/10-observability.md) | §4.8 | traceID、节点埋点、指标表、badcase/反馈闭环 | 模块 | W2 |
-| [11-resilience-idempotency.md](docs/11-resilience-idempotency.md) | §4.9–4.10 | 限流/缓存/降级矩阵、chat/审批/入库幂等与状态机 | 模块 | W2/W3 |
-| [12-security.md](docs/12-security.md) | §4.11 | 凭证、只读 SQL、注入防护、数据隔离、脱敏、上传安全 | 模块 | W2 |
-| [13-data-model.md](docs/13-data-model.md) | §五 | 14 张 SQLite 表、Qdrant 两个集合 payload/索引 | **契约** | W0/W1 |
-| [14-project-layout.md](docs/14-project-layout.md) | §六 | 目录结构规范 | 架构 | W0 |
-| [15-api-sse-env.md](docs/15-api-sse-env.md) | §七–八 | 9 个 HTTP 接口、8 类 SSE 事件、错误码、`.env.example` | **契约** | W0/W3/W5 |
-| [16-redlines.md](docs/16-redlines.md) | §九 | 11 条安全红线（代码评审清单） | **契约** | 全窗口 |
-| [17-eval.md](docs/17-eval.md) | §十 | golden 12 条种子用例、指标阈值、run_eval 回归、badcase | 质量 | W4 |
-| [18-roadmap.md](docs/18-roadmap.md) | §十一 | W0–W6 分窗口计划 + HANDOVER 交接规则 | 过程 | W0–W6 |
-| [19-extensions.md](docs/19-extensions.md) | §十二 | Tool Search / LoRA / 单多 Agent 对比 / 压测 / MCP / Docker / 可观测 | 扩展 | W6 |
-| [20-interview-guide.md](docs/20-interview-guide.md) | §十三 | 30 秒介绍、8 个取舍踩坑、9 个模拟追问 | 过程 | 面试前 |
-| [21-mapping.md](docs/21-mapping.md) | 附录 | 面试考点 → 文档章节映射 | 过程 | — |
+| 步骤 | 做什么                                                                              | 用时       |
+| ---- | ----------------------------------------------------------------------------------- | ---------- |
+| 1    | 打开本阶段设计文档，读 §1「要证明什么」和 §2「开工前先看」的 3–5 题（只看核心部分） | 30–60 分钟 |
+| 2    | 读设计文档 §3「设计」，在 §5「验收问题」基础上补充你自己的问题                      | 30 分钟    |
+| 3    | 让 AI 按 `TASKS.md` 本阶段任务写代码，把验收问题一起交给它                          | —          |
+| 4    | 对照验收问题审代码，按 §5 做故障注入（关依赖、传非法参数、重复请求）                | 1–2 小时   |
+| 5    | 细读必学目录本阶段小节剩余的题；用自己的话回答 §6「讲清楚」                         | 2–4 小时   |
+
+每篇阶段文档的结构固定：§1 要证明什么、§2 开工前先看、§3 设计、§4 任务、§5 验收问题、§6 讲清楚。
+
+学习资料：[必学目录](../../../ai-interview-guide-main/必学目录.md)（第一遍"纵向链路速通"在 S3 开工前读完；第二遍按 S0–S9 小节对应，每个阶段 §2 的题都在同名小节里）。链接依赖目录布局：`ai-demo-develop/ai-demo-develop/` 与 `ai-interview-guide-main/` 放在同一个父目录下。
 
 ---
 
-## 3. 按实现窗口的最小阅读包（喂给 AI 时按此选文档即可）
+## 2. 文档地图
 
-| 窗口 | 必读文档 |
-| --- | --- |
-| **W0** 脚手架与文档 | `README.md`、`00-goals.md`、`01-architecture.md`、`13-data-model.md`、`14-project-layout.md`、`15-api-sse-env.md`、`16-redlines.md`、`18-roadmap.md` |
-| **W1** 数据与检索底座 | `01-architecture.md`、`06-rag.md`、`13-data-model.md`、`15-api-sse-env.md`、`16-redlines.md`、`17-eval.md` |
-| **W2** 核心基础设施 | `01-architecture.md`、`07-tools.md`、`09-streaming-compliance.md`、`10-observability.md`、`11-resilience-idempotency.md`、`12-security.md`、`15-api-sse-env.md`、`16-redlines.md` |
-| **W3** Agent 编排与接口 | `02-flow.md`、`03-graph.md`、`04-intent-routing.md`、`05-memory-context.md`、`08-harness.md`、`09-streaming-compliance.md`、`15-api-sse-env.md`、`16-redlines.md` |
-| **W4** 评测与测试 | `17-eval.md`、`02-flow.md`、`06-rag.md`、`15-api-sse-env.md` |
-| **W5** 前端工作台 | `15-api-sse-env.md`、`09-streaming-compliance.md`、`10-observability.md` |
-| **W6** 可选扩展 | `19-extensions.md`、`01-architecture.md` |
-| **面试前** | `20-interview-guide.md`、`21-mapping.md`、`00-goals.md` |
+| 文件                                                                  | 内容                                                                                                                                     | 状态                  |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| [S0-foundation.md](docs/S0-foundation.md)                             | 目标、面试抓手、架构、技术选型、目录结构                                                                                                 | ✅（T0-09 待做）      |
+| [S1-rag.md](docs/S1-rag.md)                                           | 外部数据源适配与同步（AKShare / 巨潮资讯 / fixture 回放）、Qdrant 部署、真实年报解析与章节截取、文档归属、混合检索、入库扫描、检索评测   | ✅ 主体完成，5 项待做 |
+| [S2-infra.md](docs/S2-infra.md)                                       | 模型路由、工具系统、流式合规、可观测、稳定性与截止时间、幂等、安全；Function Calling、流式、JSON 输出、Mock LLM                          | ✅ 主体完成，5 项待做 |
+| [S3-vertical-slice.md](docs/S3-vertical-slice.md)                     | 端到端业务流程、GraphState、全图节点；最小纵向链路、请求级预算                                                                           | ⬜ 下一步             |
+| [S4-intent-memory-context.md](docs/S4-intent-memory-context.md)       | 意图识别、槽位默认值与多轮澄清、记忆、上下文组装与 Prompt Cache                                                                          | ⬜                    |
+| [S5-agents.md](docs/S5-agents.md)                                     | supervisor、ReAct 财报 Agent、固定流程舆情 Agent、并行与扇出、证据校验与重跑                                                             | ⬜                    |
+| [S6-harness-hitl-safety.md](docs/S6-harness-hitl-safety.md)           | ChiefReport、五层校验、先校验后流式、HITL、间接注入防御、上传                                                                            | ⬜                    |
+| [S7-eval.md](docs/S7-eval.md)                                         | golden 集（按阶段断言）、数据集口径、轨迹指标、按路径的延迟、LLM-as-Judge、回归门禁、消融、badcase                                       | ⬜                    |
+| [S8-mcp-deploy-observability.md](docs/S8-mcp-deploy-observability.md) | MCP Server、Docker Compose（含 scheduler）、指标看板、排障手册、可选扩展                                                                 | ⬜                    |
+| [S9-frontend-interview.md](docs/S9-frontend-interview.md)             | 前端工作台、演示脚本、面试材料、考点映射                                                                                                 | ⬜                    |
+| [contracts.md](docs/contracts.md)                                     | **契约**（跨阶段共用，每个阶段都要读）：§5 数据表 / 向量集合 / 数据集、§7 HTTP 接口 / SSE 事件 / 错误码、§八 环境变量、§九 13 条安全红线 | —                     |
 
----
-
-## 4. 按需合并回单文件（整份喂 AI / 导出）
-
-默认**不保留** `design.full.md`（它是 `docs/` 的派生产物，留着容易与 `docs/` 不一致）。需要单文件时临时生成：
-
-```powershell
-# 按需生成 design.full.md（≈ 990 行，头部带“自动生成勿手改”提示）
-python design\tools\merge_design_docs.py
-```
-
-- 整个 `design/` 已被根目录 `.gitignore` 忽略（设计文档不入库）；生成结果用完可删。
-- 整份喂给 AI 时，优先用“按窗口最小阅读包”（§3），比整份更省上下文。
-
+章节编号（§4.4、§4.10 等）是全局锚点，代码注释按"文件名 + 编号"引用，例如 `S1-rag.md §4.4`、`contracts.md §7.2`。
 
 ---
 
-## 5. 文件说明
+## 3. 关键设计决策
 
-| 文件 | 说明 |
-| --- | --- |
-| `README.md` | 本文件：入口 / 文档地图 / 阅读顺序 / 维护规则 |
-| `docs/*.md` | **工作版（SSOT）**，22 篇解耦文档；日常只改这里 |
-| `design.full.md` | **按需生成**（由 `tools/merge_design_docs.py` 生成，勿手改；`design/` 整体已被根目录 `.gitignore` 忽略） |
+开发中容易被问到、也容易被 AI 改坏的决定。改动前先走 §4 流程。
 
-> 当前只保留 `README.md` + `docs/`（22 篇 SSOT）+ `tools/merge_design_docs.py`。
+| #   | 决策                                                                                                             | 理由                                                                      | 位置                      |
+| --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------- |
+| D1  | 先做最小纵向链路，再逐阶段加节点                                                                                 | 尽早集成、尽早调用真实模型；任何时候都有可演示的东西                      | S3                        |
+| D2  | 财报 Agent 用有界 ReAct（模型选工具），舆情 Agent 用固定流程                                                     | 两种模式都做过，才能讲清 Workflow vs Agent                                | S5                        |
+| D3  | `llm_router` 支持 function calling、流式、JSON 输出；提供 Mock LLM                                               | Agent 循环、SSE、结构化输出、可重复评测的前提                             | S2                        |
+| D4  | 流式只在首 token 前允许降级换模型                                                                                | 已输出的文字无法撤回，换模型会拼出两段回答                                | S2 §3.2                   |
+| D5  | 复杂分析先校验后流式；指标直出模型流式；闲聊 / 拒答 / 澄清是固定话术                                             | 金融场景错一个数字的代价大于多等几秒                                      | S6 §3.3、S2 §4.7          |
+| D6  | Reflection 与后置校验合并为一个 harness 节点，共用 1 次重写                                                      | 避免两个节点职责重叠、重写预算翻倍                                        | S6 §4.6                   |
+| D7  | GraphState 并行写入的键声明 reducer；预算、截止时间、客户端放 `config` 不进 state                                | LangGraph 同一步多写同一键需要 reducer；不可序列化对象不能进 checkpointer | S3 §3.1                   |
+| D8  | `action_id` 确定性生成 + `INSERT OR IGNORE`                                                                      | resume 会重跑调用 `interrupt()` 的节点                                    | S2 §4.10、S6 §3.4         |
+| D9  | `advice_request` 以 `advice_mode` 走客观分析，而非直接拒答                                                       | 合规要求"给客观数据、不给结论"                                            | S4 §4.1                   |
+| D10 | 间接注入四层防御：入库标记、证据包裹、工具只读 + 白名单、输出合规；外加上传私有                                  | 上传接口允许任意文档进知识库                                              | 红线 12、S1、S6           |
+| D11 | user_id 只认 `X-User-Id` 头；MCP 用服务账号 `MCP_USER_ID`                                                        | 两个来源可能不一致，数据隔离建立在它上面                                  | 契约 §7.1、红线 9         |
+| D12 | RAG 语料用真实定期报告的关键章节；投毒文档只在 fixture 集                                                        | 原 seed 语料只有数字，RAG 能答的 SQL 都能答；全量年报噪声太大             | S1 §3.4                   |
+| D13 | `compare` 用 `Send` 按标的扇出，最多 3 只                                                                        | 一个 financial_agent 只处理一个标的；4 只以上会耗尽请求预算               | S5 §3.5、S4 §4.1          |
+| D14 | 评测加入轨迹指标、Judge（需校准）、回归门禁、消融                                                                | 只有规则指标无法证明质量与取舍                                            | S7                        |
+| D15 | MCP 与 Docker 为必做                                                                                             | 当前面试基本要求                                                          | S8                        |
+| D16 | 提示词与词表统一放 `backend/app/prompts/`                                                                        | 避免多处目录口径不一致                                                    | S4 §4.3                   |
+| D17 | 业务数据用真实外部接口：财报离线同步到本地，新闻 / 行情请求时拉取，失败回退最近一次同步                          | 数据更真实；免费接口不稳定，不能放在请求关键路径上                        | S1 §3.1、红线 13          |
+| D18 | mock 评测用进 git 的 fixture 集（录制的真实数据）+ fixture provider；live 评测用冻结快照；期望值从数据集实时生成 | 测试不联网、CI 可跑，又不写死数字                                         | 契约 §5.3、S7 §10.1       |
+| D19 | 风控负债率阈值按行业配置                                                                                         | 真实数据里银行负债率约 90% 是常态                                         | S6 §3.4                   |
+| D20 | 延迟目标按路径分开；复杂分析先测基线再定                                                                         | 指标查询和复杂分析工作量差一个数量级                                      | S7 §10.2                  |
+| D21 | token 分两层：单次调用 ≤ 6000、单次请求 ≤ 30000                                                                  | ReAct 一次请求会调多次模型                                                | S4 §4.3、契约 §八         |
+| D22 | 工具预算：每分支 5 次、每请求 15 次                                                                              | compare 扇出时全局 5 次不够用                                             | S5 §3.3、红线 5           |
+| D23 | SSE 建立后错误只走事件；护栏拦截 = `state(blocked)` + `error 4002`；非法股票代码走澄清                           | SSE 开始后无法再改 HTTP 状态码                                            | 契约 §7.2、S3 §3.2        |
+| D24 | 槽位默认值：报告期取最新一期（只说季度取最近的该季度）、时间范围取 7 天；股票代码必须澄清；补默认值要注明        | 减少无谓追问，同时让用户知道口径                                          | S4 §4.1                   |
+| D25 | 上传文档默认私有（`owner_user_id`），检索限"公共或本人"；归属过滤在 S1 实现                                      | 模拟鉴权下任何人都能上传，共享知识库会被投毒                              | 契约 §5、S1 §3.4、S6 §3.6 |
+| D26 | SQLite 写连接 WAL + busy_timeout（从 T1-10 起）；checkpointer 独立库                                             | 同步脚本、请求写入、checkpointer 并发写                                   | 契约 §5.1、S2 §4.9        |
+| D27 | 同步默认手动，可选 `scheduler` 定时；快照和 PDF 不进 git、不打进镜像，只卷挂载                                   | 新鲜度可控；外部数据重新分发有条款风险                                    | S1 §3.3、S8 §3.2、红线 1  |
+| D28 | chief 输出 `ChiefReport` 结构，渲染成 `draft` 供校验；免责声明由输出节点追加                                     | L1 需要明确结构；L5 不能检查一个还没追加的东西                            | S6 §4.6                   |
+| D29 | 闲聊 / 超范围走 `fixed_reply`，护栏拦截走 `blocked`                                                              | 原来都叫 `reject_fast`，语义混淆                                          | S3 §3.2                   |
+| D30 | 所有图出口（含 clarify、blocked）都经过 `finalize`；finalize 不改正文                                            | 否则澄清轮不落库、幂等卡在 running；正文此时已推给前端                    | S3 §3.2                   |
+| D31 | `raw_citations`（分支追加）与 `citations`（chief 覆盖写）分开                                                    | 追加型 reducer 无法去重重编号，重写时会重复                               | S3 §3.1                   |
+| D32 | evidence_check 是汇合点；不合格分支用 `Send` 重跑 1 次                                                           | 并行分支在同一 superstep 汇合只执行一次；重跑要有回边                     | S3 §3.2、S5 §3.6          |
+| D33 | golden 按阶段断言（`min_stage` / `full_from` / `expect_by_stage`）                                               | 每个阶段收尾都能跑 run_eval，不被后面阶段的能力卡住                       | S7 §10.1                  |
+| D34 | 单期指标（负债率、毛利率、ROE）同步时算；同比 / 环比查询时用 `calculate_metric` 现算                             | 查询路径真正用到代码执行器；更正数据后不留过期结果                        | S1 §3.1、契约 §5.1        |
+| D35 | 指标直出：模型流式写占位符，代码填数字                                                                           | 不经 harness 也能保证 `numeric_mismatch = 0`                              | S3 §3.3、红线 4           |
+| D36 | 请求级截止时间逐层下传；外部数据 3s × 3 次 < 工具 10s，执行器不再重试外部数据工具                                | 避免重试套重试、超出 120s 硬超时                                          | S2 §4.9、红线 5 / 13      |
+| D37 | `approvals` / `trace_events` 带 `user_id`；新 thread 自动建会话                                                  | 红线 9 的归属校验要有列可查                                               | 契约 §5.1                 |
+| D38 | resume 的 `idempotency_key` 走 chat 幂等（防重复点击），`action_id` 乐观锁防并发推进                             | 两层各防一类问题                                                          | 契约 §7.1、S2 §4.10       |
 
 ---
 
-## 6. 改文档的流程（变更管理：**先报告 → 用户确认 → 再改**）
+## 4. 改设计的流程（先报告 → 用户确认 → 再改）
 
-> **硬规则（AI 必须遵守）**：发现设计文档有问题（矛盾 / 缺口 / 与实现冲突 / 红线不可行等），**不要直接改 `design/docs/`**。先写问题报告 → 向用户汇报 → **用户确认后**才可修改。
+发现设计有问题（矛盾 / 缺口 / 与实现冲突 / 红线不可行）时：
 
-1. **先报告**：把问题追加到 `ai-demo/reports/design-issues.md`（模板见该文件），每条写清：编号、日期、位置（文档 + 章节）、问题描述、依据/影响、建议修改、状态（`待确认`）；并在对话里向用户汇报要点。
-2. **得到确认**：用户回复确认后，把报告状态改为 `已确认`，再动手改 `design/docs/`；未确认前最多只做与问题无关的准备工作。
-3. **改文档**：只改相关文档，保持“一文档一改”；若改动涉及**契约**（13 数据模型 / 15 接口与事件 / 16 红线）：篇首补一行 `> 变更记录：<日期> — <变更点> — <影响文档>`，并同步检查被依赖文档。
-4. **同步**：改动若影响指标/评测口径 → 同步 `17-eval.md` 并在 W4 跑 `run_eval`；更新 `18-roadmap.md` 窗口计划 / `PROGRESS.md`；把报告状态改为 `已修改`。
-5. **按需合并**：若本次交付/交接需要单文件，再跑 `python design\tools\merge_design_docs.py` 按需生成 `design.full.md`（平时不需要）。
+1. **不要直接改 `design/docs/`**。把问题写进 `reports/design-issues.md`（编号、日期、位置、问题、依据 / 影响、建议、状态 `待确认`），并在对话里汇报。`reports/` 不进 git，结论要同步写进 `PROGRESS.md §6`。
+2. 用户确认后改文档，状态改为 `已确认 / 已修改`。
+3. 涉及契约（`contracts.md`）时在其变更记录里追加一行，并检查引用它的阶段文档和评测口径（S7）。
+4. 影响任务时同步 `TASKS.md` 和 `PROGRESS.md`；改完重新导出 `design/txt/`（如果在用）。
 
 ---
 
-## 7. 依赖关系速览
+## 5. 跨窗口交接规则（唯一一份开工顺序，其它文档只引用这里）
 
-```
-        ┌────────── 契约层（SSOT，改则全员通知）──────────┐
-        │ 13-data-model    15-api-sse-env    16-redlines  │
-        └───────────────────────┬────────────────────────┘
-                                │ 被引用
-   ┌────────────┬───────────────┼───────────────┬──────────────┐
-   ▼            ▼               ▼               ▼              ▼
- 04 意图      05 记忆/上下文    06 RAG          07 工具        09 流式
-   └────────────┬───────────────┴───────────────┴──────────────┘
-                ▼
-          02 流程（总装） ⇄ 03 Graph（状态机/节点）
-                │
-       08 Harness · 10 可观测 · 11 稳定性/幂等 · 12 安全
-                │
-       17 评测（发版前）  ·  18 路线图（过程）
-                │
-       19 扩展（可选）  ·  20 面试讲解  ·  21 考点映射
-```
+- **新窗口动手前顺序**：`PROGRESS.md`（状态、停点、下一步）→ `TASKS.md` 当前阶段 → 当前阶段设计文档 → `contracts.md` → 需要函数签名时看 `HANDOVER.md`。
+- 每个任务完成后：勾选 `TASKS.md`，更新 `PROGRESS.md`（状态、停点、下一步、最近一次验证结果）。
+- 每个阶段完成后：更新 `HANDOVER.md`（新增模块、对外函数签名、与设计不一致的现状）。
+- 禁止在未读文档的情况下更改接口、目录、事件契约。
+- S3 起，每个阶段收尾跑 `pytest` + `python -m app.evals.run_eval --mode mock --stage S<n>`；S7 起再加回归门禁。

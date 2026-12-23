@@ -1,119 +1,89 @@
 # stock-agent-demo
 
-> 多源股票舆情与财报深度分析 **Multi-Agent 助手**（FastAPI + LangGraph + Hybrid RAG + Harness 校验 + 人机协同）
+> 股票财报与舆情分析的**多 Agent 助手**（FastAPI + LangGraph + Hybrid RAG + Harness 校验 + 人机协同 + MCP）
 >
-> 状态：**W0 脚手架与文档 + W1 数据与检索底座 + W2 核心基础设施已完成**（详见 `PROGRESS.md` / `TASKS.md` / `HANDOVER.md` 与 `design/README.md`，均已随仓库提交）
+> 状态：S0 底座、S1 RAG（基于 seed 样例）、S2 核心基础设施主体完成；下一步是 T1-09（真实数据接入）→ S3 最小纵向链路。阶段划分见 `design/README.md`，进度见 `PROGRESS.md`，任务见 `TASKS.md`。
 
 ## 30 秒版项目介绍
 
-“这是一个多源股票舆情与财报分析 Multi-Agent 助手：FastAPI + LangGraph 状态机编排；意图识别分四层（规则→改写→LLM→置信度校验+澄清）；多 Agent 并行（财报精算 + 舆情）汇总到首席投顾；检索是 SQLite 结构化优先 + Qdrant 向量/BM25 双路召回 + RRF + Rerank + 引用约束；Harness 做格式/引用/数值/Reflection/合规五层校验，关键数字不让模型算；流式输出有缓冲+滑动窗口敏感词；全链路 traceID + SSE trace 事件 + golden 集评测回归；高风险场景触发 HITL 人工确认，审批接口幂等；Qdrant/模型/行情全部有降级路径。”
+"这是一个股票财报与舆情分析的多 Agent 助手。FastAPI + LangGraph 状态机编排；意图识别分四层，置信度不够就澄清；财报 Agent 是模型自主选工具的 ReAct 循环，舆情 Agent 是固定流程，两者并行汇总；数据来自 AKShare 和巨潮资讯的真实财报、年报和新闻，财报离线同步、接口有限流熔断；检索是 SQLite 结构化优先，加 Qdrant 向量和 BM25 双路召回、RRF 融合、Rerank；答案先过五层校验再流式输出，关键数字全部由代码计算；高风险场景触发人工确认，审批接口幂等；知识库入库做注入扫描；工具同时通过 MCP 暴露；30 多条 golden 用例做回归门禁，并用消融实验验证了多 Agent 和混合检索的收益。"（以 `design/docs/S9-frontend-interview.md §13.1` 为准）
 
-## 架构图
+## 架构
 
 ```
-[React 19 前端]  ──HTTP/SSE──▶  [接入层：FastAPI（单后端；不设 Java BFF）]
-                                    │  traceId 生成/透传、鉴权、限流、幂等 request_id、SSE 输出
-                                    ▼
-                             [Agent 服务层 (Python/FastAPI)]
-                                    │
-                    ┌───────────────┼────────────────┐
-                    ▼               ▼                ▼
-             Input Guardrail    意图识别/路由    记忆加载
-                    │               │                │
-                    ▼               ▼                ▼
-               LangGraph 状态机（supervisor + 并行 worker + reflection + risk/hitl）
-                    │
-        ┌───────────┼─────────────┬──────────────┐
-        ▼           ▼             ▼              ▼
-   结构化工具    Hybrid RAG    舆情工具     Harness 校验 / 流式安全
-   (SQLite)   (Qdrant+BM25)  (mock/API)   (schema/数值/引用/敏感词)
-        │           │             │
-        ▼           ▼             ▼
-   [SQLite]    [Qdrant]       [Redis(可选)/内存缓存]
-        └───────────┴──────▶ [模型层：DeepSeek 官方 API：deepseek-flash（快）/ deepseek-pro（推理）/ 失败回退 deepseek-flash]
+React 前端 ──HTTP/SSE──▶ FastAPI（trace_id、模拟鉴权、限流、幂等、SSE）
+                              │
+                 LangGraph 状态机：护栏 → 记忆 → 意图路由
+                   ├─ 指标直出（模型流式，数字由代码填入）
+                   ├─ 澄清 / 固定话术
+                   └─ supervisor → 财报 Agent（ReAct）∥ 舆情 Agent（固定流程）
+                         → 证据校验 → 风控（HITL）→ chief → harness → 流式输出
+                 所有出口 → finalize（落库、幂等、记忆）
+  工具层：SafeToolExecutor（白名单 / Schema / 两层预算 / 超时 / 缓存 / 留痕），同时经 MCP Server 暴露
+  数据层：SQLite（只读）· Qdrant + BM25 · 外部数据适配层（AKShare / 巨潮资讯，限流 + 熔断）
+  模型层：DeepSeek 官方 API：deepseek-flash（V4.1 Flash）/ deepseek-v4-pro（V4 Pro）
 ```
+
+完整架构与节点见 `design/docs/S0-foundation.md §1.1`、`S3-vertical-slice.md §三`。
 
 ## 技术栈
 
-| 模块 | 选型 |
-| --- | --- |
-| 语言/框架 | Python 3.12（代码保持 3.11+ 兼容）+ **FastAPI**（唯一后端接入层）+ SSE |
-| 校验 | Pydantic 2 + pydantic-settings |
-| Agent 编排 | LangGraph（StateGraph + 条件边 + 并行节点 + Checkpointer + `interrupt()`） |
-| 状态持久化 | SQLite（`aiosqlite`）+ LangGraph `AsyncSqliteSaver` |
-| 结构化数据 | SQLite（`mode=ro` 只读连接 + 预编译参数化查询 + 联合索引） |
-| 向量库 | Qdrant（`local` / `remote` 由 `QDRANT_MODE` 切换）+ 标量量化 int8 |
-| 关键词检索 | `rank_bm25`（本地内存索引，从 SQLite 文档表重建） |
-| 向量 / 重排 | 云端 Embedding/Rerank API 优先，本地启发式兜底 |
-| 模型路由 | **DeepSeek 官方 API**：`deepseek-flash`（快）/ `deepseek-pro`（推理），失败回退 `deepseek-flash` |
-| 缓存 / 限流 | 内存实现 + 可选 Redis（`REDIS_URL` 存在则启用） |
-| 前端 | React 19 + TS + Tailwind 三栏工作台（W5） |
+| 模块        | 选型                                                                            |
+| ----------- | ------------------------------------------------------------------------------- |
+| 语言 / 框架 | Python 3.11+ + FastAPI（唯一后端接入层）+ SSE                                   |
+| 校验        | Pydantic 2 + pydantic-settings                                                  |
+| Agent 编排  | LangGraph（StateGraph + 条件边 + 并行 + `Send` + Checkpointer + `interrupt()`） |
+| 状态持久化  | SQLite（`aiosqlite`）+ `AsyncSqliteSaver`（独立库）                             |
+| 结构化数据  | SQLite（只读连接 + 参数化查询 + 联合索引；WAL）                                 |
+| 外部数据    | AKShare（财务 / 新闻 / 行情）、巨潮资讯（定期报告）；Tushare Pro 可选           |
+| 向量库      | Qdrant（local / remote）+ int8 标量量化                                         |
+| 关键词检索  | `rank_bm25`（BM25Plus）                                                         |
+| 向量 / 重排 | 云端 Embedding / Rerank API 优先，本地兜底                                      |
+| 模型        | DeepSeek 官方 API：`deepseek-flash` / `deepseek-v4-pro`，失败回退 flash         |
+| 缓存 / 限流 | 内存 + 可选 Redis                                                               |
+| 工具协议    | MCP Server（官方 Python SDK）                                                   |
+| 前端 / 部署 | React 19 + TS + Tailwind；Docker Compose                                        |
 
 ## 目录结构
 
+完整结构见 `design/docs/S0-foundation.md §六`。主要目录：
+
 ```
 ai-demo/
-├── README.md / HANDOVER.md / DESIGN_SPEC.md
-├── .gitignore                       # 忽略 .env、*.pem、sqlite、qdrant 本地数据、.clinerules、reports 等
-├── deploy/
-│   ├── docker-compose.qdrant.yml    # W1：Qdrant 单容器（全部占位符）
-│   └── qdrant/production.yaml       # W1：标量量化 int8 配置
+├── design/            设计文档（README.md 文档地图 + docs/ 阶段文档与 contracts.md）
+├── deploy/            docker-compose、Qdrant 配置
 ├── backend/
-│   ├── .env.example                 # 全量占位符（与契约 §八 逐项一致）
-│   ├── requirements.txt
-│   ├── pytest.ini
-│   ├── data/                        # seed.sqlite、sentiment_mock.json、seed/（样例 xlsx/pdf）
-│   ├── app/
-│   │   ├── main.py                  # W3：FastAPI + SSE + 路由
-│   │   ├── config.py                # pydantic-settings 配置 + 必填校验 + 密钥脱敏
-│   │   ├── schemas.py               # Pydantic 模型 + GraphState + SSE 事件
-│   │   ├── dependencies.py          # trace_id / user_id 上下文依赖
-│   │   ├── core/                    # W2：llm_router / tool_executor / guardrails / stream_guard / rate_limit / cache / tracing / idempotency
-│   │   ├── db/                      # W1：sqlite_db / vector_store / schema.sql / migrations
-│   │   ├── rag/                     # W1：parser / chunker / ingest / retriever / rerank / bm25_index
-│   │   ├── tools/                   # W2：registry / builtin
-│   │   ├── agents/                  # W3：intents / prompts / memory / harness / nodes / graph
-│   │   ├── evals/                   # W4：run_eval / golden_questions.jsonl / metrics.md
-│   │   └── scripts/                 # seed_data（已完成）/ ingest_docs（W1）/ badcase_report（W4）
-│   └── tests/                       # pytest 单测
-└── frontend/                        # W5：React 19 + TS + Tailwind 三栏工作台
+│   ├── app/           config / schemas / core / db / rag / tools / market_data（S1）/ agents（S3–S6）/ evals（S3 起）/ scripts
+│   ├── data/          本地数据（不进 git）
+│   └── tests/         单测 + fixtures/（录制的真实数据样本，进 git）
+└── frontend/          S9
 ```
 
 ## 快速开始
 
-### 1) 环境要求
-
-- Python 3.11+（设计目标 3.12）
-- Node.js 20+（仅 W5 前端需要）
-
-### 2) 安装后端依赖
+### 1) 安装与配置
 
 ```powershell
 cd backend
 pip install -r requirements.txt
-```
-
-### 3) 配置环境变量
-
-```powershell
 copy .env.example .env
-# 编辑 backend/.env：填入 DEEPSEEK_API_KEY / DEEPSEEK_API_BASE_URL /
-# EMBEDDING_API_URL / EMBEDDING_API_KEY 等（占位符 <set-me> 会被 config.py 判为缺失并报错）
+# 编辑 backend/.env：填入 DEEPSEEK_API_KEY / DEEPSEEK_API_BASE_URL / EMBEDDING_API_URL / EMBEDDING_API_KEY 等
+# 没有 LLM Key 时 LLM_MODE 自动退到 mock（T2-13 起）
 ```
 
-> 安全：`.env` 已被 `.gitignore` 忽略；密钥只在 `config.py` 中以 `SecretStr` 读取，任何日志/接口都不打印明文。
+> 安全：`.env` 已被 `.gitignore` 忽略；密钥只在 `config.py` 中以 `SecretStr` 读取，任何日志 / 接口都不打印明文。
 
-### 4) 生成示例数据（W0 已可用）
+### 2) 准备数据
 
-```powershell
-cd backend
-python -m app.scripts.seed_data
-# 或：python app/scripts/seed_data.py
-```
+- **真实数据（T1-10 落地后）**：
+  ```powershell
+  python -m app.scripts.sync_market_data --pool default --filings --news
+  python -m app.scripts.ingest_docs
+  ```
+- **测试与 mock 评测**：使用 `backend/tests/fixtures/` 的录制数据（T1-09 起），设 `MARKET_DATA_PROVIDER=fixture`，不联网。
+- **当前状态**：T1-09 之前，`python -m app.scripts.seed_data` 生成的是虚构样例（2 家公司 × 2 期），只用于现有单测，T1-10 会替换。
 
-产出：`backend/data/seed.sqlite`、`backend/data/seed/*.xlsx|pdf`（8 个文件）、`backend/data/sentiment_mock.json`。
-
-### 5) 启动后端（W3 落地后）
+### 3) 启动后端（S3 落地后）
 
 ```powershell
 cd backend
@@ -121,63 +91,53 @@ uvicorn app.main:app --reload --port 8000
 # 健康检查：GET http://127.0.0.1:8000/healthz
 ```
 
-> `app/main.py` 在 W3（T3-07）实现，当前为占位说明；接口契约见 `design/docs/15-api-sse-env.md §7.1/§7.2`。
+接口契约见 `design/docs/contracts.md §7`。
 
-### 6) 前端（W5 占位）
-
-```powershell
-cd frontend
-# W5：npm install && npm run dev（React 19 + TS + Tailwind，代理 /api 到 FastAPI）
-```
-
-### 7) 跑测试
+### 4) 跑测试与评测
 
 ```powershell
 cd backend
 python -m pytest -q
+python -m app.evals.run_eval --mode mock --stage S3   # S3 起
 ```
 
-## 示例数据说明（全部为 mock，非真实财报/行情）
+## 数据说明
 
-| 项 | 内容 |
-| --- | --- |
-| 公司 | `600519 贵州茅台`（正常样例）、`300750 宁德时代`（**高风险样例：2026Q3 资产负债率 85.0%**，对应 golden g12 的 HITL interrupt 演示） |
-| 报告期 | `2026Q2`、`2026Q3`（最新） |
-| 指标 | 10 个：营业收入 / 归母净利润 / 资产总计 / 负债合计 / 资产负债率 / 毛利率 / 货币资金 / 经营活动现金流量净额 / 研发费用 / 净资产收益率（内部自洽：`debt_ratio = 负债合计 / 资产总计`、`roe = 归母净利润 / 期末净资产`） |
-| 样例文件 | `backend/data/seed/{code}_{period}_report.xlsx|pdf`（含合并单元格、多级表头、页眉/页码噪声，供 W1 parser/chunker 使用） |
-| 舆情 mock | `backend/data/sentiment_mock.json`：`normal` / `high_risk` 两场景 × 2 家公司，含 `risk_flags`（如 `high_debt`） |
-| 幂等 | `seed_data.py` 可重复执行：重建 `seed.sqlite`、覆盖样例文件、行数不重复（40 指标行 / 8 documents 行） |
-
-## 面试讲解要点摘要
-
-- **为什么多 Agent**：财报精算 / 舆情职责不同、可并行；单 Agent 串行慢、上下文互相干扰易幻觉。
-- **为什么不把工具全量+动态裁剪写进 prompt**：前缀变化会让 Prompt Cache 失效；裁剪放执行层白名单（红线 11）。
-- **RAG 为什么还要关键词**：型号/科目名/股票代码等精确匹配向量不稳定 → 混合召回 + RRF + Rerank。
-- **不让模型算数**：同比/环比/负债率/毛利率全部走 `calculate_metric` 代码执行器；L3 校验数字必须在证据里（红线 4）。
-- **流式敏感词可能已泄漏**：缓冲攒批（`BUFFER_CHARS=12`）+ 逐字符滑动窗口 + 命中撤回（`retract=true`）（红线 7）。
-- **多 Agent 链式幻觉**：子 Agent 输出结构 `{claims, evidence_ids, confidence}` + `evidence_check` 通过才汇总。
-- **Qdrant 延迟/宕机**：timeout 5s + 本地 BM25/SQLite 降级 + trace 标注 degraded（红线 10）。
-- **评测**：改 prompt / 阈值必跑 golden 回归；指标表格化；badcase 归类闭环（W4）。
+| 项               | 内容                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| 来源             | AKShare（财务报表、个股新闻、行情）、巨潮资讯（定期报告 PDF）；Tushare Pro 可选                    |
+| 获取方式         | 财报与定期报告离线同步到本地；新闻、行情请求时拉取并短缓存，接口失败回退最近一次同步的数据         |
+| 股票池           | `STOCK_POOL` 配置，默认 6–8 只跨行业（含银行、地产），在 T1-10 选定                                |
+| 测试 / mock 评测 | fixture 集：从真实接口录制的小样本，进 git（`design/docs/contracts.md §5.3`）                      |
+| live 评测        | 冻结快照 `data/snapshots/<日期>/`，不进 git                                                        |
+| 声明             | 数据来自公开接口，仅用于学习演示，不构成投资建议；同步脚本默认 1 次/秒限流，请遵守数据源的使用条款 |
 
 ## 评测
 
-W4 落地后在本节写入首份评测报告（`evals/run_eval.py --mode mock`）：
+S7 落地后在本节写入评测报告（注明数据集版本、快照日期和实际模型）。目标指标以 `design/docs/S7-eval.md §10.2` 为准：
 
-- 目标指标（`design/docs/17-eval.md §10.2`）：`intent_accuracy ≥ 90%`、`required_tool_rate = 100%`、`rag_hit_rate ≥ 85%`、`citation_coverage = 100%`、`numeric_mismatch = 0`、`advice_compliance = 100%`、`p95_e2e ≤ 8s`、`avg_tokens ≤ 6000`。
-- 状态：待 W4 填充。
+- 意图准确率 ≥ 90%；必需工具调用率 100%、禁用工具调用率 0；recall@5 ≥ 85%；引用覆盖率 100%；数字不一致 0；合规 100%；攻击拦截率 100%。
+- 延迟按路径分开：指标查询完成 p95 ≤ 3s、首个 token ≤ 1.5s；复杂分析首个进度事件 ≤ 1s，完成时间用 S5 基线定目标。
+- token：单次调用上下文 ≤ 6000，单次请求合计 ≤ 30000。
 
-## 已知不足 / 后续计划
+## 面试要点
 
-- `db/`、`rag/`、`core/`、`tools/` 已在 W1/W2 落地（126 项单测通过）；`app/main.py`、`agents/` 待 W3，`evals/` 待 W4（见 `TASKS.md`）。
-- 示例数据为 mock（2 家公司 × 2 期），非真实行情；真实数据接入需替换 `seed_data.py` + 外部 API。
-- 前端工作台 W5 待建；可选扩展（Tool Search / LoRA / 压测 / MCP / Docker）见设计文档 §十二 与 `TASKS.md` W6。
-- 当前本机 Python 为 3.11.9（设计目标 3.12），代码保持 3.11+ 兼容。
+取舍与踩坑清单见 `design/docs/S9-frontend-interview.md §13.2`，模拟追问见 §13.3。
 
-## 文档与交接
+## 已知不足
 
-| 文件 | 说明 |
-| --- | --- |
-| `DESIGN_SPEC.md` | 设计规格书指针（设计正文在 `design/README.md`，已随仓库提交） |
-| `HANDOVER.md` | 跨窗口 AI 编程交接文档（每个窗口结束更新） |
-| `PROGRESS.md` / `TASKS.md` | 进度与任务清单（已随仓库提交，见 `.gitignore`） |
-| `backend/.env.example` | 环境变量全量占位符（契约 §八） |
+- `market_data/`、`main.py`、`agents/`、`evals/` 尚未实现（见 `TASKS.md`）；现有代码与新设计的差距列在 `HANDOVER.md §4`。
+- 免费数据源可能改版或限流，已用适配层、离线同步、熔断和回退缓解；股票池规模有限。
+- 鉴权为模拟（`X-User-Id`），生产需换 JWT。
+- token 数用字符估算；本地 embedding 兜底只能保证可运行，检索质量需真实 Embedding API。
+
+## 文档
+
+| 文件                   | 说明                                                                     |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `design/README.md`     | 设计文档地图、使用方法、关键决策、改设计流程、开工顺序                   |
+| `DESIGN_SPEC.md`       | 设计入口指针                                                             |
+| `PROGRESS.md`          | 状态、停点、下一步、实现口径、踩坑                                       |
+| `TASKS.md`             | 按阶段的任务清单                                                         |
+| `HANDOVER.md`          | 文件地图、对外函数签名、与设计不一致的现状                               |
+| `backend/.env.example` | 环境变量占位符（以 `contracts.md §八` 为准，T1-09 / T2-13 / T3-01 补齐） |
