@@ -89,7 +89,7 @@ def test_retrieve_returns_expected_chunk_with_citation(rag_env) -> None:
     assert all(c.chunk_id for c in result.citations)  # citation 与 chunk 一一对应（chunk_id 非空）
     # citation 事件体字段与 contracts.md §7.2 / SSECitationEvent 对齐
     event = first.to_event_dict()
-    assert set(event) == {"type", "id", "source", "page", "section", "snippet", "score"}
+    assert set(event) == {"type", "id", "source", "source_url", "page", "section", "snippet", "score", "suspicious"}
     assert event["type"] == "citation"
     # 检索调试信息（trace 埋点用）：向量/BM25 召回数与 rerank 命中数
     assert result.debug["bm25_hits"] >= 1

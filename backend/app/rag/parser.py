@@ -492,12 +492,46 @@ def parse_pdf(path: Path | str, *, ocr_enabled: bool = False) -> ParsedDocument:
 # ---------------------------------------------------------------------------
 # 统一入口
 # ---------------------------------------------------------------------------
+_MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
+
+
+def parse_md(path: Path | str) -> ParsedDocument:
+    """解析 `.md`（T1-11：fixture 摘录与用户上传的 markdown）：`#` 为文档标题，`##` 起为章节标题，其余按行成段。
+
+    为什么单独写：`.md` 没有表格 XML 转换问题，也不需要页眉页脚清洗，只要**保持章节维度**（chunker 靠 `section` 合并），
+    这样 fixture 摘录入的库与 PDF 走的 chunker / 检索链路完全一致（S1-rag.md §4.4 离线步骤 1）。
+    """
+    file_path = Path(path)
+    doc = ParsedDocument(source_file=file_path.name, file_type="md")
+    section: str | None = None
+    for raw_line in file_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = _MD_HEADING_RE.match(line)
+        if match:
+            title = normalize_text(match.group(2))
+            if len(match.group(1)) == 1:
+                # 一级标题 = 文档标题（chunker 不切分它）
+                doc.blocks.append(ParsedBlock(kind="title", text=title, section=None, page=1))
+            else:
+                section = title
+                doc.blocks.append(ParsedBlock(kind="heading", text=title, section=section, page=1))
+            continue
+        text = normalize_text(line)
+        if text and not is_noise_line(text):
+            doc.blocks.append(ParsedBlock(kind="paragraph", text=text, section=section, page=1))
+    return doc
+
+
 def parse_file(path: Path | str, *, ocr_enabled: bool = False) -> ParsedDocument:
-    """按扩展名分派解析器（`.xlsx` / `.pdf`）；其他类型抛 `ValueError`（上传白名单由 S3 路由把关）。"""
+    """按扩展名分派解析器（`.xlsx` / `.pdf` / `.md`）；其他类型抛 `ValueError`（上传白名单由 S3 路由把关）。"""
     file_path = Path(path)
     suffix = file_path.suffix.lower()
     if suffix == ".xlsx":
         return parse_xlsx(file_path)
     if suffix == ".pdf":
         return parse_pdf(file_path, ocr_enabled=ocr_enabled)
-    raise ValueError(f"不支持的文档类型：{suffix}（仅支持 .xlsx / .pdf）")
+    if suffix == ".md":
+        return parse_md(file_path)
+    raise ValueError(f"不支持的文档类型：{suffix}（仅支持 .xlsx / .pdf / .md）")

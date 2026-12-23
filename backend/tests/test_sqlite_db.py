@@ -15,8 +15,8 @@ from app.db import sqlite_db as db
 from app.scripts import seed_data
 
 
-def test_init_schema_creates_all_14_tables(tmp_path: Path) -> None:
-    """schema.sql 建齐 contracts.md §5.1 的 14 张表；重复执行幂等（IF NOT EXISTS）。"""
+def test_init_schema_creates_all_17_tables(tmp_path: Path) -> None:
+    """schema.sql 建齐 contracts.md §5.1 的 17 张表；重复执行幂等（IF NOT EXISTS）。"""
     db_path = tmp_path / "t.sqlite"
     db.init_schema(db_path)
     db.init_schema(db_path)  # 幂等：再执行一次不应报错
@@ -25,7 +25,7 @@ def test_init_schema_creates_all_14_tables(tmp_path: Path) -> None:
     try:
         assert db.missing_tables(conn) == []
         assert db.table_names(conn) == set(db.REQUIRED_TABLES)
-        assert len(db.REQUIRED_TABLES) == 14
+        assert len(db.REQUIRED_TABLES) == 17
     finally:
         conn.close()
 
@@ -100,7 +100,8 @@ def test_joint_index_is_used(tmp_path: Path) -> None:
         conn.close()
     detail = " | ".join(plan)
     assert "USING INDEX" in detail, detail
-    assert "idx_financial_metrics_stock_period" in detail, detail
+    # 走 (stock_code, report_period) 前缀的索引即可：联合索引或 S1 新增的唯一索引（同前缀 + metric_key）
+    assert ("idx_financial_metrics_stock_period" in detail) or ("idx_financial_metrics_unique" in detail), detail
     # 不允许退化成全表扫描（SCAN financial_metrics）
     assert not any(line.startswith("SCAN financial_metrics") for line in plan), plan
 

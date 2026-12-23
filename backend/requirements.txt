@@ -30,3 +30,6 @@ reportlab>=4.2
 # --- 测试 ---
 pytest>=8.0
 pytest-asyncio>=0.24
+
+# --- 外部数据源（T1-09：财报 / 新闻 / 行情；AKShare 默认，Tushare 可选） ---
+akshare>=1.20

@@ -25,6 +25,7 @@ from app.db.vector_store import FinancialChunkPoint, VectorStore, VectorStoreUna
 from app.rag.chunker import chunk_document
 from app.rag.embedding import EmbeddingClient, default_embedding_client
 from app.rag.parser import parse_file
+from app.rag.scan import scan_many
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +37,14 @@ _SQL_LATEST_DOC = "SELECT version, content_hash FROM documents WHERE doc_id = ? 
 _SQL_DEACTIVATE_DOCS = "UPDATE documents SET status = 'inactive' WHERE doc_id = ? AND status = 'active'"
 _SQL_DEACTIVATE_CHUNKS = "UPDATE rag_documents SET active = 0 WHERE doc_id = ? AND active = 1"
 _SQL_INSERT_DOC = (
-    "INSERT INTO documents (doc_id, file_name, stock_code, report_period, version, content_hash, status, created_at)"
-    " VALUES (?, ?, ?, ?, ?, ?, 'active', ?)"
+    "INSERT INTO documents (doc_id, file_name, stock_code, report_period, version, content_hash, status, created_at,"
+    " source, source_url, published_at, owner_user_id)"
+    " VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)"
 )
 _SQL_INSERT_CHUNK = (
-    "INSERT INTO rag_documents (doc_id, chunk_id, chunk_text, section, page, content_hash, active)"
-    " VALUES (?, ?, ?, ?, ?, ?, 1)"
+    "INSERT INTO rag_documents (doc_id, chunk_id, chunk_text, section, page, content_hash, active,"
+    " suspicious, owner_user_id)"
+    " VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)"
 )
 _SQL_INSERT_TASK = (
     "INSERT INTO ingest_tasks (task_id, file_name, doc_id, version, chunks, status, created_at)"
@@ -69,9 +72,15 @@ class IngestResult:
 # ---------------------------------------------------------------------------
 # 标识与指纹（S1-rag.md §4.4 离线步骤 5；S2-infra.md §4.10 入库任务幂等）
 # ---------------------------------------------------------------------------
-def compute_doc_id(file_name: str) -> str:
-    """`doc_id = sha1(file_name)`（S1-rag.md §4.4 离线步骤 5）。"""
-    return hashlib.sha1(file_name.encode("utf-8")).hexdigest()
+def compute_doc_id(file_name: str, *, source: str = "", key: str | None = None) -> str:
+    """`doc_id` 计算（S1-rag.md §4.4 离线步骤 6：`doc_id = sha1(来源 + 公告 id 或文件名)`）。
+
+    - 上传文档（`source=""`）：`sha1(file_name)`，与 S1 之前的实现保持一致；
+    - 巨潮定期报告（`source="cninfo"`，`key=公告 id`）：`sha1("cninfo:<announcement_id>")`——
+      用公告 id 而不是文件名，改标题 / 重下载同一份公告仍然是同一个 `doc_id`（版本号才递增）。
+    """
+    digest_input = f"{source}:{key}" if source else (key or file_name)
+    return hashlib.sha1(digest_input.encode("utf-8")).hexdigest()
 
 
 def compute_file_hash(content: bytes) -> str:
@@ -132,14 +141,22 @@ def ingest_file(
     embedding_client: EmbeddingClient | None = None,
     task_id: str | None = None,
     ocr_enabled: bool = False,
+    source: str = "upload",
+    source_url: str = "",
+    published_at: str | None = None,
+    owner_user_id: str | None = None,
+    doc_key: str | None = None,
 ) -> IngestResult:
-    """入库单个文件（.xlsx / .pdf），返回 `IngestResult`（幂等 / 版本 / 降级信息）。
+    """入库单个文件（.xlsx / .pdf / .md），返回 `IngestResult`（幂等 / 版本 / 降级信息）。
 
     入参：
     - `file_path`：待入库文件；`stock_code` / `report_period` 必须过正则（非法抛 `InvalidQueryParam` → 4001）；
-    - `db_path`：SQLite 路径（缺省 `SQLITE_PATH` / 默认 `backend/data/seed.sqlite`）；
+    - `db_path`：SQLite 路径（缺省 `SQLITE_PATH` / 默认 `backend/data/app.sqlite`）；
     - `vector_store` / `embedding_client`：可注入（测试用 local Qdrant + 本地 embedding）；缺省按 `.env` 构造；
-    - `task_id`：`POST /api/upload` 外部传入时使用；缺省按 S2-infra.md §4.10 公式计算。
+    - `task_id`：`POST /api/upload` 外部传入时使用；缺省按 S2-infra.md §4.10 公式计算；
+    - `source` / `source_url` / `published_at`：文档来源（`cninfo` / `upload` / `fixture`）与公告链接、日期；
+    - `owner_user_id`：为空 = 公共文档（同步脚本 / fixture），非空 = 上传者私有（红线 9）；
+    - `doc_key`：`doc_id` 的去重键（默认文件名；巨潮公告传公告 id，见 `compute_doc_id`）。
     失败：入参非法直接抛（不建任务记录）；解析/写入异常 → 记录 `ingest_tasks.status='failed'` 并返回 failed 结果。
     """
     # 红线 2：入参先过正则，非法直接拒绝（不产生任何 DB 副作用）
@@ -149,7 +166,9 @@ def ingest_file(
     path = Path(file_path)
     content = path.read_bytes()
     file_hash = compute_file_hash(content)
-    doc_id = compute_doc_id(path.name)
+    # 上传文档沿用 sha1(file_name)；外部公告用 sha1("cninfo:<公告 id>")（S1-rag.md §4.4 离线步骤 6）
+    origin = "" if source in ("", "upload") else source
+    doc_id = compute_doc_id(path.name, source=origin, key=doc_key or path.name)
     resolved_task_id = task_id or compute_task_id(content, stock_code, report_period)
 
     # 幂等：14 表 DDL 全部 IF NOT EXISTS，每次调用执行一次开销很小（保证空库也能入库）
@@ -197,6 +216,8 @@ def ingest_file(
         chunks = chunk_document(parsed)
         if not chunks:
             raise ValueError("文档解析后没有可用内容（chunks=0）")
+        # 红线 12 / S1-rag.md §3.5：先扫描再入库（命中不删除，只标 suspicious 交给下游）
+        suspicious_flags = scan_many([chunk.text for chunk in chunks])
 
         # 3) Embedding（无 API / 调用失败 → 本地哈希兜底并 degrade）
         embedder = embedding_client or default_embedding_client()
@@ -211,7 +232,7 @@ def ingest_file(
             if version > 1:
                 store.mark_doc_version_inactive(doc_id, keep_version=version)
             point_items: list[tuple[FinancialChunkPoint, list[float]]] = []
-            for chunk, vector in zip(chunks, vectors):
+            for chunk, vector, flag in zip(chunks, vectors, suspicious_flags):
                 point = FinancialChunkPoint(
                     doc_id=doc_id,
                     chunk_id=build_chunk_id(doc_id, version, chunk.index),
@@ -224,6 +245,9 @@ def ingest_file(
                     content_hash=chunk.content_hash,
                     text=chunk.text,
                     active=True,
+                    source_url=source_url,          # citation 的链接来源（S1-rag.md §4.4 在线步骤 7）
+                    suspicious=flag,                # 红线 12：扫描标记写进 payload
+                    owner_user_id=owner_user_id,    # 红线 9：归属过滤
                 )
                 point_items.append((point, vector))
             store.upsert_financial_chunks(point_items)
@@ -241,7 +265,19 @@ def ingest_file(
                 conn.execute(_SQL_DEACTIVATE_CHUNKS, (doc_id,))
                 conn.execute(
                     _SQL_INSERT_DOC,
-                    (doc_id, path.name, stock_code, report_period, version, file_hash, now),
+                    (
+                        doc_id,
+                        path.name,
+                        stock_code,
+                        report_period,
+                        version,
+                        file_hash,
+                        now,
+                        source or "upload",
+                        source_url,
+                        published_at,
+                        owner_user_id,
+                    ),
                 )
                 conn.executemany(
                     _SQL_INSERT_CHUNK,
@@ -253,8 +289,10 @@ def ingest_file(
                             chunk.section,
                             chunk.page,
                             chunk.content_hash,
+                            1 if flag else 0,
+                            owner_user_id,
                         )
-                        for chunk in chunks
+                        for chunk, flag in zip(chunks, suspicious_flags)
                     ],
                 )
                 conn.execute(

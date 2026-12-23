@@ -54,6 +54,9 @@ class FinancialChunkPoint:
     content_hash: str
     text: str
     active: bool = True
+    source_url: str = ""                 # 公告链接（citation 的 source_url 来源；S1-rag.md §4.4 步骤 5）
+    suspicious: bool = False             # 入库扫描命中注入特征（红线 12）
+    owner_user_id: str | None = None     # 为空=公共文档；非空=私有（红线 9 归属过滤）
 
     @property
     def point_id(self) -> str:
@@ -62,7 +65,12 @@ class FinancialChunkPoint:
         return str(uuid.uuid5(uuid.NAMESPACE_URL, self.chunk_id))
 
     def payload(self) -> dict[str, Any]:
-        """payload 字典：字段名与 contracts.md §5.2 一致；text 截断到 1000 字。"""
+        """payload 字典：字段名与 contracts.md §5.2 一致；text 截断到 1000 字。
+
+        公共文档的 `owner_user_id` 必须**显式写 null**（不能省略键、也不能写空串）：
+        实测 local Qdrant 的 `IsNullCondition` 只匹配“值为 null”，缺键不命中；写空串又会被当成有值。
+        检索侧用 `IsNullCondition` + 等值条件实现「公共文档或本人上传」（红线 9）。
+        """
         return {
             "doc_id": self.doc_id,
             "chunk_id": self.chunk_id,
@@ -71,10 +79,13 @@ class FinancialChunkPoint:
             "section": self.section,
             "page": self.page,
             "source_file": self.source_file,
+            "source_url": self.source_url,
             "version": self.version,
             "content_hash": self.content_hash,
             "active": bool(self.active),
-            "text": self.text[:PAYLOAD_TEXT_LIMIT],  # contracts.md §5.2：text ≤ 1000 字
+            "suspicious": bool(self.suspicious),      # 红线 12：命中注入特征的 chunk 必须可被消费方看到
+            "owner_user_id": self.owner_user_id,      # None = 公共文档（IsNullCondition 命中）
+            "text": self.text[:PAYLOAD_TEXT_LIMIT],   # contracts.md §5.2：text ≤ 1000 字
         }
 
 
@@ -107,6 +118,16 @@ class VectorHit:
     @property
     def source_file(self) -> str | None:
         return self.payload.get("source_file")
+
+    @property
+    def source_url(self) -> str | None:
+        """公告链接（payload 里为空串表示没有；citation 需要原样带出）。"""
+        return self.payload.get("source_url") or None
+
+    @property
+    def suspicious(self) -> bool:
+        """是否命中注入特征（红线 12）。"""
+        return bool(self.payload.get("suspicious"))
 
 
 class VectorStore:
@@ -243,6 +264,9 @@ class VectorStore:
             # keyword 索引只对字符串生效，布尔字段要用 BOOL 索引才能真正加速）
             self._create_index(client, FINANCIAL_DOCS, "active", models.PayloadSchemaType.BOOL)
             self._create_index(client, FINANCIAL_DOCS, "doc_id", models.PayloadSchemaType.KEYWORD)
+            # 归属过滤（红线 9）与证据标记（红线 12）的 filter 字段（contracts.md §5.2）
+            self._create_index(client, FINANCIAL_DOCS, "owner_user_id", models.PayloadSchemaType.KEYWORD)
+            self._create_index(client, FINANCIAL_DOCS, "suspicious", models.PayloadSchemaType.BOOL)
             # user_memory：检索必带 user_id filter（红线 9）
             self._create_index(client, USER_MEMORY, "user_id", models.PayloadSchemaType.KEYWORD)
             self._create_index(client, USER_MEMORY, "kind", models.PayloadSchemaType.KEYWORD)
@@ -318,6 +342,28 @@ class VectorStore:
         except Exception as exc:
             raise VectorStoreUnavailable(f"失效旧版本文档失败：{type(exc).__name__}: {exc}") from exc
 
+    def delete_doc_ids(self, doc_ids: Sequence[str]) -> None:
+        """按 `doc_id` 删除 `financial_docs` 里的全部 chunk 点（清旧 seed 语料用，S1-rag.md §3.3）。
+
+        与 `mark_doc_version_inactive` 的区别：这里是**真删**（旧 seed 样例语料不该留在向量库里），
+        只用于一次性清理；正常的“更正公告”仍走版本失效（旧版本 active=false，可审计）。
+        """
+        targets = [str(doc_id) for doc_id in doc_ids if doc_id]
+        if not targets:
+            return
+        self.ensure_collections()
+        client = self._connect()
+        try:
+            for doc_id in targets:
+                selector = models.FilterSelector(
+                    filter=models.Filter(
+                        must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))]
+                    )
+                )
+                client.delete(collection_name=FINANCIAL_DOCS, points_selector=selector)
+        except Exception as exc:  # noqa: BLE001 - 统一降级信号
+            raise VectorStoreUnavailable(f"按 doc_id 删除失败：{type(exc).__name__}: {exc}") from exc
+
     def search_financial_docs(
         self,
         vector: Sequence[float],
@@ -328,11 +374,14 @@ class VectorStore:
         report_period: str | None = None,
         active: bool | None = True,
         doc_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> list[VectorHit]:
         """向量检索 financial_docs（S1-rag.md §4.4 在线步骤 3：top_k=20、score_threshold≈0.2）。
 
         **先 filter 再 ANN**（contracts.md §5.2）：`active` 默认必带（只检索当前有效版本）；`stock_code` / `report_period`
-        有值才加（DI-001 口径：槽位有值必带，缺省不强行过滤）；`doc_id` 供单文档调试/评测使用。
+        有值才加（DI-001 口径：槽位有值必带，缺省不强行过滤）；`doc_id` 供单文档调试/评测使用；
+        `owner_user_id`：红线 9 / S1-rag.md §4.4 在线步骤 2——**必须限定「公共文档或当前用户上传的文档」**
+        （公共文档不写该键 → `IsNullCondition` 命中；当前用户自己上传的 → 等值命中）。
         不可达或失败 → 抛 `VectorStoreUnavailable`（调用方降级到本地 BM25）。
         """
         self.ensure_collections()
@@ -346,7 +395,13 @@ class VectorStore:
             must.append(models.FieldCondition(key="report_period", match=models.MatchValue(value=report_period)))
         if doc_id:
             must.append(models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id)))
-        query_filter = models.Filter(must=must) if must else None
+        # 归属过滤：should = 公共文档（无 owner_user_id 键）或 当前用户上传（红线 9）
+        should: list[Any] = [models.IsNullCondition(is_null=models.PayloadField(key="owner_user_id"))]
+        if owner_user_id:
+            should.append(
+                models.FieldCondition(key="owner_user_id", match=models.MatchValue(value=owner_user_id))
+            )
+        query_filter = models.Filter(must=must, should=should)
         try:
             # qdrant-client >=1.16 用 query_points（旧的 search 接口已移除）
             response = client.query_points(

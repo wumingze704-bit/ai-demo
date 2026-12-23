@@ -3,9 +3,9 @@
 > 由 AI 在每次涉及本工程的对话中自动读取 / 更新。开工顺序见 `design/README.md §5`（本文件 → `TASKS.md` 当前阶段 → 阶段设计文档 → `contracts.md`）。
 > 本文件只放：状态、停点、下一步、决策与实现口径、踩坑、最近一次验证、未决问题、最近的变更。文件清单与函数签名在 `HANDOVER.md`，任务勾选在 `TASKS.md`。
 
-- 最后更新：2026-12-23（S0 收口：T0-09 完成，注释引用全部指向 S0–S9 / `contracts.md`）
-- **当前阶段**：**S0 完成**；S1（RAG，基于 seed 样例）、S2（核心基础设施）主体完成；设计已按 S0–S9 重组并完成两轮评审修正。
-- **下一步**：T1-09 → T1-10 → T2-09 → T2-10 → T2-13 → S3（T3-01 起）。
+- 最后更新：2026-12-23（S1 推进：T1-09 完成（market_data + 真实 fixture 集），T1-12 完成，T1-10 / T1-11 进行中）
+- **当前阶段**：**S0 完成**；**S1 进行中**（T1-09 ✅、T1-12 ✅；T1-10 / T1-11 还差 `seed_data` 改造与真 PDF 入库核对；T1-13 未开始）；S2 主体完成。
+- **下一步**：T1-10 收尾（`seed_data.py` → fixture 构建器、删 `sentiment_mock.json`）→ T1-11 收尾（真 PDF 入库 + 清库核对）→ T1-13 检索评测 → T2-09。
 
 ---
 
@@ -14,7 +14,7 @@
 | 阶段 | 内容                                     | 状态                                                            |
 | ---- | ---------------------------------------- | --------------------------------------------------------------- |
 | S0   | 目标、架构、技术选型、脚手架             | ✅（T0-01…T0-09 全部完成）                                      |
-| S1   | 数据接入与 RAG                           | ✅ RAG 主体完成（基于 seed 样例）；T1-09…T1-13 切换真实数据待做 |
+| S1   | 数据接入与 RAG                           | 🟡 RAG 主体完成；**T1-09 / T1-12 完成**（真实 fixture 集已录制）；T1-10 / T1-11 收尾中；T1-13 待做 |
 | S2   | LLM 调用、工具、护栏、稳定性、幂等、追踪 | ✅ 主体完成；T2-09…T2-13 待做                                   |
 | S3   | 端到端流程与最小纵向链路                 | ⬜                                                              |
 | S4   | 意图、记忆、上下文                       | ⬜                                                              |
@@ -28,8 +28,9 @@
 
 ## 2. 上次停点
 
-- **正在做**：无。
-- **已完成**：T0-01…T0-09、T1-01…T1-08、T2-01…T2-08（详见 `HANDOVER.md`）。
+- **正在做**：T1-10 / T1-11 收尾。已落地：`market_data/` 适配层（T1-09）、真实 fixture 集（4 只股票 + 投毒文档）、`sync_market_data` 同步脚本（财报 / 新闻 / 定期报告 / 快照 / health）、WAL 写连接、`.gitignore`、`owner_user_id` 与 `suspicious` 全链路（schema → ingest → Qdrant → BM25 → Citation）、`rag/sections.py` 章节截取、`rag/scan.py` 入库扫描。
+- **还差**：① `seed_data.py` 改成「读 `tests/fixtures/` 构建 `fixture.sqlite`」并删掉虚构数字与 `sentiment_mock.json`（现在这步一动，`test_seed_data` / `test_parser` / `test_chunker` / `test_ingest` / `test_tool_executor` 都要跟着改，是 T1-10 的收尾大头）；② T1-11 要在开发机用真 PDF 跑一遍 `--filings` 并核对「库里没有旧 seed 语料」；③ T1-13 检索评测（20 条用例 + 四组消融 + 阈值重标定）。
+- **已完成**：T0-01…T0-09、T1-01…T1-09、T1-12、T2-01…T2-08（详见 `HANDOVER.md`）。
 - **设计侧**：2026-12-21 完成重组（S0–S9 + `contracts.md`）、真实数据切换、模型定名、两轮评审修正（决策 D20–D38）；代码尚未按新设计修改，现有代码与设计的差距列在 `HANDOVER.md`「与设计不一致的现状」。
 
 ## 3. 下一步
@@ -127,6 +128,7 @@
 
 ## 6. 最近一次验证
 
+- **2026-12-23 · 开发机（T1-09 / T1-11 / T1-12）**：`python -m pytest -q` → **144 passed, 5 warnings**（新增 `tests/test_market_data.py` 16 条 + `tests/test_owner_isolation.py` 2 条，全部离线：fixture 模式不发外网请求）；真实录制 `python -m app.scripts.record_fixtures` 产出 `tests/fixtures/`（4 只股票：茅台 / 宁德 / 工行 / 绿地，各 8 期报表、10 条新闻、行情快照、3 份定期报告元数据 + 年报摘录 md；`poison/poison_injection.md` 投毒文档）；fixture 模式实跑同步：`MARKET_DATA_PROVIDER=fixture python -m app.scripts.sync_market_data --pool 600519,300750 --filings --news` → `financial_metrics` 352 行 / `news_items` 20 行 / 入库 2 份年报摘录（216 chunk，3 个 chunk 被标 `suspicious`）、`documents.source=cninfo` + `source_url` 正确；检索一跳 `rag_hit=True`、citation 带 `source_url`；归属隔离用例：A 的私有文档 B / 无用户上下文都检索不到、公共文档所有人可见。
 - **2026-12-23 · 开发机（T0-09 ①）**：`cd backend; $env:PYTHONUTF8='1'; python -m compileall -q app tests` 退出码 0；`python -m pytest -q` → **126 passed, 5 warnings in 29.22s**；自写校验脚本扫出 **442 处「文档 + §锚点」引用，0 处失效**（全部命中 `design/docs/` 现存文件与标题）；AST 对比确认 41 个 `.py` 只改了注释 / docstring 与模型默认值（`deepseek-v4-pro`），逻辑未动；旧文档名、旧模型名、旧拒答节点名在 `backend/` 与根目录 md **清零**（只有 `design/` 文档保留历史说明）。
 
 ## 7. 未决问题
@@ -141,8 +143,8 @@
 
 | 时间       | 变更                                                                                                                                                                                                                            | 下一步            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 2026-12-23 | **S1 推进**：T1-09 完成（`market_data/` 适配层：4 Protocol + AKShare / 巨潮 / fixture / Tushare + 字段归一 + 出站闸门 + health；真实 fixture 集录制 + 投毒文档；`config` / `.env.example` / `requirements` 加外部数据源配置）；T1-12 完成（`rag/scan.py` + `suspicious` 写入 4 处）；T1-10 / T1-11 进行中（同步脚本、WAL、`.gitignore`、`sections.py`、`.md` 解析、`owner_user_id` 全链路已落地；还差 `seed_data` 改造与真 PDF 入库核对）；`pytest -q` → 142 passed | T1-10 收尾 → T1-11 收尾 → T1-13 |
 | 2026-12-23 | **S0 收口（T0-09）**：backend 注释 / 测试 docstring 旧文档名 → `contracts.md` / `S0`–`S9`（472 处，章节号不变）、旧窗口号 W0–W6 → S0–S9（85 处）、模型名统一为 `deepseek-v4-pro`、旧拒答节点名 → `guardrail_input` → `blocked` / `fixed_reply`；`.clinerules` 两份规则按 S0–S9 与 `design/README.md §5` 重写；`pytest -q` → 126 passed | T1-09 |
 | 2026-12-23 | **提交设计重组版**：`design/docs` 由 `00–21`（22 篇）改为 `S0–S9` 10 篇 + `contracts.md`；`design/README.md` 更新（误存成 `README.txt` 已改回 `.md`）；`DESIGN_SPEC.md` → `DESIGN-SPEC.md`；`HANDOVER` / `README` / `TASKS` / `PROGRESS` 同步；开发机 `pytest -q` → 126 passed | T0-09（①②）→ T1-09 |
 | 2026-12-21 | **设计全量对齐**：按第二轮评审改契约（approvals / trace 加 user_id、fixture 集与快照、事件顺序、截止时间、外部数据超时、MCP 服务账号等）与 S0–S9、TASKS；新增决策 D30–D38；PROGRESS / HANDOVER 瘦身并移除失效指引；必学目录对齐 | T1-09             |
 | 2026-12-21 | 契约合并为 `contracts.md`；第一轮评审修正（D20–D29）                                                                                                                                                                            | —                 |
-| 2026-12-21 | 模型定为 `deepseek-flash`（V4.1 Flash）/ `deepseek-v4-pro`（V4 Pro），同步 `config.py` / `.env.example` / `test_config.py`                                                                                                      | 开发机重跑 pytest |

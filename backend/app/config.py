@@ -111,7 +111,7 @@ class Settings(BaseSettings):
     qdrant_timeout_s: int = Field(default=5, ge=1)
 
     # --- 存储/缓存（可选 Redis；不填用内存） ---
-    sqlite_path: str = "./data/seed.sqlite"   # 相对 backend/ 解析（见 sqlite_file 属性）
+    sqlite_path: str = "./data/app.sqlite"   # 相对 backend/ 解析（见 sqlite_file 属性）；T1-10 起业务库叫 app.sqlite
     redis_url: SecretStr = SecretStr("")       # 为空则限流/缓存走内存实现（S2-infra.md §4.9；可能含密码，故 SecretStr）
 
     # --- 限额/开关（S2-infra.md §4.9、S2-infra.md §4.7） ---
@@ -122,6 +122,28 @@ class Settings(BaseSettings):
     buffer_chars: int = Field(default=12, ge=1)                  # 红线 7：流式缓冲攒批 10–20 字，默认 12
     evidence_compress: int = Field(default=1, ge=0, le=1)        # 1=开启证据压缩（S1-rag.md §4.4 在线步骤 8）
     enable_eval_log: int = Field(default=1, ge=0, le=1)          # 1=记录评测/运行日志（eval_results）
+
+    # --- 外部数据源（contracts.md §八；S1-rag.md §3.1/§3.2；红线 13 出站保护） ---
+    # 财报离线同步到本地；新闻 / 行情请求时拉取。fixture = 回放 FIXTURE_DIR 中录制数据，不联网
+    market_data_provider: Literal["akshare", "tushare", "fixture"] = "akshare"
+    tushare_token: SecretStr = SecretStr("")                     # 可选财务源；为空则不用 Tushare（红线 1：SecretStr）
+    fixture_dir: str = "./tests/fixtures"                        # 录制好的 fixture 集（进 git，契约 §5.3）
+    # 股票池：6–8 只跨行业，必须包含 fixture 集的 4 只（含 1 只银行、1 只触发风控的地产股）
+    stock_pool: str = "600519,300750,601398,600606,000333,600276,002415,000002"
+    market_data_rate_per_sec: float = Field(default=1.0, gt=0)   # 每个源单独令牌桶（默认 1 次/秒）
+    market_data_timeout_s: float = Field(default=3.0, gt=0)      # 单次超时 3s（× 3 次 = 9s < 工具 10s，红线 5/13）
+    market_data_max_retries: int = Field(default=2, ge=0, le=5)  # 指数退避重试上限
+    market_data_breaker_fails: int = Field(default=5, ge=1)      # 连续失败 N 次熔断
+    market_data_breaker_cooldown_s: int = Field(default=600, ge=1)  # 熔断冷却 10 分钟
+    filings_download_timeout_s: int = Field(default=60, ge=1)    # PDF 下载只在同步脚本里发生
+    filings_dir: str = "./data/filings"
+    # 定时同步（仅 compose 的 scheduler 服务读取；0 = 只手动跑 CLI）
+    news_sync_interval_min: int = Field(default=0, ge=0)
+    financials_sync_interval_hours: int = Field(default=0, ge=0)
+    news_stale_hours: int = Field(default=24, ge=1)              # 新闻超过多少小时未更新 → /healthz 标 stale
+    news_cache_ttl_s: int = Field(default=300, ge=1)             # 新闻实时拉取缓存 5min
+    quote_cache_ttl_s: int = Field(default=30, ge=1)             # 行情实时拉取缓存 30s
+    snapshot_path: str = ""                                      # 评测快照目录；为空则用 SQLITE_PATH / QDRANT_PATH
 
     @field_validator("qdrant_mode", "rerank_mode", mode="before")
     @classmethod
@@ -145,6 +167,36 @@ class Settings(BaseSettings):
     def qdrant_dir(self) -> Path:
         """`QDRANT_PATH` 解析后的绝对路径（`QDRANT_MODE=local` 时 Qdrant 本地目录）。"""
         return _resolve_path(self.qdrant_path)
+
+    @property
+    def fixture_path(self) -> Path:
+        """`FIXTURE_DIR` 解析后的绝对路径（fixture 集：`tests/fixtures`，契约 §5.3）。"""
+        return _resolve_path(self.fixture_dir)
+
+    @property
+    def filings_path(self) -> Path:
+        """`FILINGS_DIR` 解析后的绝对路径（下载的定期报告 PDF；不进 git，红线 1）。"""
+        return _resolve_path(self.filings_dir)
+
+    @property
+    def snapshot_dir(self) -> Path | None:
+        """`SNAPSHOT_PATH` 解析后的绝对路径；为空表示不固定快照目录（评测用当前库）。"""
+        text = (self.snapshot_path or "").strip()
+        return _resolve_path(text) if text else None
+
+    @property
+    def stock_pool_codes(self) -> list[str]:
+        """`STOCK_POOL` 解析成去重后的 6 位代码列表（非法项直接丢掉并告警，不抛异常）。"""
+        codes: list[str] = []
+        for raw in str(self.stock_pool or "").split(","):
+            code = raw.strip()
+            # 红线 2：只接受 6 位数字代码；写错的项不参与同步，避免把脏值写进 SQL
+            if len(code) == 6 and code.isdigit() and code not in codes:
+                codes.append(code)
+            elif code:
+                logger.warning("STOCK_POOL 中有非法代码（已忽略）：%r", code)
+        return codes
+
 
     # ---- 必填校验（只报环境变量名，不报值 → 报错/日志都不会泄露密钥，红线 1） ----
     def missing_required(self) -> list[str]:
@@ -215,6 +267,21 @@ class Settings(BaseSettings):
             "buffer_chars": self.buffer_chars,
             "evidence_compress": bool(self.evidence_compress),
             "enable_eval_log": bool(self.enable_eval_log),
+            # 外部数据源（S1-rag.md §3.2；Tushare Token 同样脱敏）
+            "market_data_provider": self.market_data_provider,
+            "tushare_token": "***" if self.tushare_token.get_secret_value() else "",
+            "fixture_dir": self.fixture_dir,
+            "stock_pool": self.stock_pool,
+            "market_data_rate_per_sec": self.market_data_rate_per_sec,
+            "market_data_timeout_s": self.market_data_timeout_s,
+            "market_data_max_retries": self.market_data_max_retries,
+            "market_data_breaker_fails": self.market_data_breaker_fails,
+            "market_data_breaker_cooldown_s": self.market_data_breaker_cooldown_s,
+            "filings_dir": self.filings_dir,
+            "filings_download_timeout_s": self.filings_download_timeout_s,
+            "news_stale_hours": self.news_stale_hours,
+            "news_cache_ttl_s": self.news_cache_ttl_s,
+            "quote_cache_ttl_s": self.quote_cache_ttl_s,
         }
 
 

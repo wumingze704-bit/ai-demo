@@ -49,6 +49,8 @@ class Candidate:
     section: str | None = None
     page: int | None = None
     source_file: str | None = None
+    source_url: str | None = None       # 公告链接（S1-rag.md §4.4 在线步骤 7：citation 带链接）
+    suspicious: bool = False            # 入库扫描命中注入特征（红线 12：标记交给 S6 决定怎么用）
     vector_score: float | None = None   # Qdrant 余弦相似度（向量路召回）
     bm25_score: float | None = None     # BM25Okapi 原始分（关键词路召回）
     rrf_score: float = 0.0              # RRF 融合分（k=60）

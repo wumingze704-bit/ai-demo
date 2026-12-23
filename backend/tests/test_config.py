@@ -13,7 +13,7 @@ from app.config import (
     is_placeholder,
 )
 
-# 需要清理/测试的全部 env 变量名（与 contracts.md §八 / backend/.env.example 的 28 个变量一一对应）
+# 需要清理/测试的全部 env 变量名（与 contracts.md §八 / backend/.env.example 的 45 个变量一一对应）
 ALL_ENV_NAMES = (
     "DEEPSEEK_API_KEY", "DEEPSEEK_API_BASE_URL", "DEEPSEEK_FLASH_MODEL", "DEEPSEEK_PRO_MODEL",
     "LLM_TIMEOUT_S", "LLM_MAX_RETRIES",
@@ -23,6 +23,13 @@ ALL_ENV_NAMES = (
     "SQLITE_PATH", "REDIS_URL",
     "RATE_LIMIT_PER_USER_PER_MIN", "RATE_LIMIT_GLOBAL_PER_MIN", "MAX_TOOL_CALLS_PER_TURN",
     "MAX_CONTEXT_TOKENS", "BUFFER_CHARS", "EVIDENCE_COMPRESS", "ENABLE_EVAL_LOG",
+    # T1-09 / T1-10 新增的外部数据源与新鲜度配置（contracts.md §八）
+    "MARKET_DATA_PROVIDER", "TUSHARE_TOKEN", "FIXTURE_DIR", "STOCK_POOL",
+    "MARKET_DATA_RATE_PER_SEC", "MARKET_DATA_TIMEOUT_S", "MARKET_DATA_MAX_RETRIES",
+    "MARKET_DATA_BREAKER_FAILS", "MARKET_DATA_BREAKER_COOLDOWN_S",
+    "FILINGS_DOWNLOAD_TIMEOUT_S", "FILINGS_DIR",
+    "NEWS_SYNC_INTERVAL_MIN", "FINANCIALS_SYNC_INTERVAL_HOURS",
+    "NEWS_STALE_HOURS", "NEWS_CACHE_TTL_S", "QUOTE_CACHE_TTL_S", "SNAPSHOT_PATH",
 )
 
 # 最小合法必填集合（注意：Settings 构造传参必须用“字段小写名”，
@@ -130,8 +137,8 @@ def test_get_settings_validates_and_caches(monkeypatch: pytest.MonkeyPatch) -> N
         # 默认模型名来自 S2-infra.md §1.4 的 DeepSeek 官方模型配置
         assert settings.deepseek_flash_model == "deepseek-flash"
         assert settings.deepseek_pro_model == "deepseek-v4-pro"
-        # SQLITE_PATH=./data/seed.sqlite 必须按 backend/ 解析成绝对路径（与 cwd 无关）
-        assert settings.sqlite_file.name == "seed.sqlite"
+        # SQLITE_PATH=./data/app.sqlite 必须按 backend/ 解析成绝对路径（与 cwd 无关；T1-10 起改叫 app.sqlite）
+        assert settings.sqlite_file.name == "app.sqlite"
         assert settings.sqlite_file.is_absolute()
     finally:
         # 无论断言成功与否都清缓存，避免污染其它用例（lru_cache 是进程级状态）

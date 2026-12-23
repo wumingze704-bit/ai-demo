@@ -26,8 +26,8 @@ from app.schemas import REPORT_PERIOD_PATTERN, STOCK_CODE_PATTERN
 
 # 路径基准：本文件 = backend/app/db/sqlite_db.py → parents[2] = backend/
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-# 默认数据库（与 contracts.md §八 SQLITE_PATH=./data/seed.sqlite 对齐）
-DEFAULT_DB_PATH = BACKEND_DIR / "data" / "seed.sqlite"
+# 默认数据库（与 contracts.md §八 SQLITE_PATH=./data/app.sqlite 对齐；T1-10 起业务库叫 app.sqlite）
+DEFAULT_DB_PATH = BACKEND_DIR / "data" / "app.sqlite"
 # 14 表 DDL 文件（相对 __file__，不受 cwd 影响）
 SCHEMA_FILE = Path(__file__).resolve().with_name("schema.sql")
 
@@ -36,9 +36,12 @@ REPORT_PERIOD_RE = re.compile(REPORT_PERIOD_PATTERN)
 # metric_key 白名单：snake_case 小写字母开头（只允许 [a-z0-9_]）；不满足直接 4001，杜绝注入可能
 METRIC_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
-# 14 张表（contracts.md §5.1）——用于建表校验 / 健康检查
+# 全部契约表（contracts.md §5.1，17 张）——用于建表校验 / 健康检查
 REQUIRED_TABLES: tuple[str, ...] = (
+    "stocks",
     "financial_metrics",
+    "news_items",
+    "sync_runs",
     "documents",
     "rag_documents",
     "conversations",
@@ -147,16 +150,27 @@ def connect_readonly(db_path: Path | str | None = None) -> sqlite3.Connection:
 
 
 def connect_write(db_path: Path | str | None = None) -> sqlite3.Connection:
-    """打开可写连接（ingest / 幂等表 / 埋点等写操作用；与只读连接分离，避免业务查询误写）。"""
+    """打开可写连接（ingest / 幂等表 / 埋点 / 同步脚本等写操作用；与只读连接分离，避免业务查询误写）。
+
+    contracts.md §5.1「并发写入」：**所有写连接统一开 WAL + `busy_timeout=5000`**（毫秒）。
+    WAL 让同步脚本与 API 进程并发读写不互相阻塞；busy_timeout 避免瞬时写锁直接抛 `database is locked`。
+    """
     path = resolve_db_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
+    # 注意顺序：先 busy_timeout 再切 WAL（切 journal_mode 本身也可能短暂拿锁）
+    conn.execute("PRAGMA busy_timeout = 5000")
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+    except sqlite3.Error:
+        # 只读介质 / 内存库等场景切不了 WAL：不阻断写入（降级为默认 journal 模式）
+        pass
     return conn
 
 
 def init_schema(db_path: Path | str | None = None) -> None:
-    """执行 `schema.sql` 建齐 14 张表（幂等：DDL 全部 IF NOT EXISTS）。"""
+    """执行 `schema.sql` 建齐 17 张表（幂等：DDL 全部 IF NOT EXISTS）。"""
     sql = SCHEMA_FILE.read_text(encoding="utf-8")
     conn = connect_write(db_path)
     try:
@@ -210,13 +224,19 @@ _SQL_REPORT_PERIODS = (
 # 注意：rag_documents 表无 stock_code/report_period 列（contracts.md §5.1），通过 documents.doc_id 关联取
 _SQL_ACTIVE_CHUNKS = """
 SELECT rd.chunk_id, rd.doc_id, rd.chunk_text, rd.section, rd.page, rd.content_hash,
-       d.stock_code, d.report_period, d.file_name AS source_file, d.version
+       rd.suspicious, rd.owner_user_id,
+       d.stock_code, d.report_period, d.file_name AS source_file, d.version, d.source_url
 FROM rag_documents AS rd
 JOIN documents AS d ON d.doc_id = rd.doc_id AND d.status = 'active'
 WHERE rd.active = 1
   {extra_where}
 ORDER BY rd.id
 """
+
+
+def _owner_public(column: str) -> str:
+    """「公共文档」判定片段（`owner_user_id` 为空 = 同步脚本 / fixture 入库的公共文档，红线 9）。"""
+    return f"({column} IS NULL OR {column} = '')"
 
 
 def _row_to_metric(row: sqlite3.Row) -> FinancialMetric:
@@ -313,12 +333,15 @@ def fetch_active_chunks(
     db_path: Path | str | None = None,
     stock_code: str | None = None,
     report_period: str | None = None,
+    owner_user_id: str | None = None,
 ) -> list[dict[str, object]]:
     """读取 active chunk 列表（BM25 语料重建 / 审计 / 向量库不可用时的检索兜底）。
 
     - 只返回 `rag_documents.active=1` 且所属 `documents.status='active'` 的 chunk；
     - `stock_code` / `report_period` 为可选过滤（入参同样过正则，拼的是固定 `AND ... = ?` 片段）；
-    - 返回 dict 列表：contracts.md §5.1 字段 + documents 关联出的 stock_code / report_period / source_file / version。
+    - `owner_user_id`：红线 9 / S1-rag.md §4.4 在线步骤 2——只返回「公共文档或本人上传」的 chunk
+      （`None` 或空串 → 只有公共文档；给了 user_id → 公共 + 该用户的私有文档）；
+    - 返回 dict 列表：contracts.md §5.1 字段 + documents 关联出的 stock_code / report_period / source_file / version / source_url。
     """
     extra: list[str] = []
     params: list[object] = []
@@ -330,6 +353,13 @@ def fetch_active_chunks(
         validate_report_period(report_period)
         extra.append("AND d.report_period = ?")
         params.append(report_period)
+    if owner_user_id:
+        # 公共文档（owner 为空）或本人上传（等值）；拼的仍是固定片段，用户值走 ? 占位
+        extra.append(f"AND ({_owner_public('rd.owner_user_id')} OR rd.owner_user_id = ?)")
+        params.append(owner_user_id)
+    else:
+        # 没给用户上下文（脚本 / 评测默认）→ 只允许检索公共文档，不能把私有文档漏出去
+        extra.append(f"AND {_owner_public('rd.owner_user_id')}")
     sql = _SQL_ACTIVE_CHUNKS.format(extra_where=" ".join(extra))
     own_conn = conn is None
     if conn is None:

@@ -139,17 +139,21 @@ class Citation:
     snippet: str
     score: float
     chunk_id: str = ""
+    source_url: str | None = None       # 公告链接（S1-rag.md §3.4 / contracts.md §7.2 citation 带链接）
+    suspicious: bool = False            # 入库扫描命中注入特征（红线 12：标记随 citation 交给 S6）
 
     def to_event_dict(self) -> dict[str, Any]:
-        """转成 SSE `citation` 事件体（type=citation；与 schemas.SSECitationEvent 一致）。"""
+        """转成 SSE `citation` 事件体（type=citation；与 contracts.md §7.2 的 citation 事件字段一致）。"""
         return {
             "type": "citation",
             "id": self.id,
             "source": self.source,
+            "source_url": self.source_url,
             "page": self.page,
             "section": self.section,
             "snippet": self.snippet,
             "score": self.score,
+            "suspicious": self.suspicious,
         }
 
 
@@ -191,6 +195,8 @@ def _rrf_merge(
                 section=hit.section,
                 page=hit.page,
                 source_file=hit.source_file,
+                source_url=hit.source_url,
+                suspicious=hit.suspicious,
             )
             merged[hit.chunk_id] = candidate
         candidate.vector_score = hit.score
@@ -207,6 +213,8 @@ def _rrf_merge(
                 section=doc.section,
                 page=doc.page,
                 source_file=doc.source_file,
+                source_url=doc.source_url,
+                suspicious=doc.suspicious,
             )
             merged[doc.chunk_id] = candidate
         candidate.bm25_score = score
@@ -276,12 +284,15 @@ class Retriever:
         stock_code: str | None = None,
         report_period: str | None = None,
         top_k: int = RERANK_TOP_MAX,
+        owner_user_id: str | None = None,
     ) -> RetrievalResult:
         """执行一次在线检索（S1-rag.md §4.4 在线步骤 1–7）。
 
         - `stock_code` / `report_period`：槽位值（给定时先过正则，非法抛 `InvalidQueryParam` → 4001）；
           有值则作为过滤条件（Qdrant filter + BM25 filter），缺省不强行过滤（DI-001）；
         - `top_k`：最终保留条数（按 S1-rag.md §4.4 在线步骤 5 夹到 3–5）；
+        - `owner_user_id`：当前用户（红线 9 / 在线步骤 2）——两路召回都只取「公共文档或本人上传」的 chunk；
+          缺省（None）只看公共文档，评测 / 脚本默认走这条；
         - 返回 `RetrievalResult`：`rag_hit=False` 表示 0 条达标（调用方走无依据兜底，不生成式“猜”）。
         """
         if stock_code is not None:
@@ -298,7 +309,12 @@ class Retriever:
         # 步骤 3a：关键词路（BM25 语料从 SQLite active chunk 重建；SQLite 不可用 → 空 + 降级标记）
         bm25_hits: list[tuple[Bm25Doc, float]] = []
         try:
-            index = BM25Index.from_sqlite(self.db_path, stock_code=stock_code, report_period=report_period)
+            index = BM25Index.from_sqlite(
+                self.db_path,
+                stock_code=stock_code,
+                report_period=report_period,
+                owner_user_id=owner_user_id,
+            )
             bm25_hits = index.get_top_n(search_query, BM25_TOP_K)
         except sqlite_db.SqliteDbError as exc:
             degraded = True
@@ -319,6 +335,7 @@ class Retriever:
                     stock_code=stock_code,      # DI-001：有值必带，缺省不强行过滤
                     report_period=report_period,
                     active=True,                # contracts.md §5.2：只检索当前有效版本
+                    owner_user_id=owner_user_id,  # 红线 9：公共文档或本人上传
                 )
             except VectorStoreUnavailable as exc:
                 degraded = True
@@ -392,6 +409,8 @@ class Retriever:
                 snippet=candidate.text[:SNIPPET_MAX_CHARS],
                 score=round(candidate.rerank_score or 0.0, 4),
                 chunk_id=candidate.chunk_id,
+                source_url=candidate.source_url,      # 公告链接（S1-rag.md §4.4 在线步骤 7）
+                suspicious=candidate.suspicious,      # 红线 12：把扫描标记交给下游（S6 决定是否降级）
             )
             for position, candidate in enumerate(kept)
         ]

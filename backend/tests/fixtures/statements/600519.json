@@ -1,0 +1,1370 @@
+[
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 49926813769.81,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 364538360.24,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 61390820964.46,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 318304891882.72,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 37883274859.87,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 271204740541.63,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 280421617022.85,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 133283652508.95,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 130970743649.04,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 44486918820.21,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 13645718932.9,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 147652442.32,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 4830628836.78,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 5322622377.82,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 66717143218.04,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 64467425981.95,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 84058979832.29,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": 25825156841.9,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q3",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -40316159517.78,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 53518798979.08,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 570895.04,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 61317208371.3,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 309050784569.31,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 46954432394.95,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 251253594419.5,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 262096352174.36,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 92278072083.21,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 90703260964.48,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 30946044878.08,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 9473762565.88,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 114926219.6,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 3206308341.53,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 3635355263.82,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 46033330566.78,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 44516880421.86,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 70690750119.06,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": 25640543520.6,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026H1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -37944297802.12,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 48786691397.55,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 32344588.37,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 60692316104.51,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 319918844905.58,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 38782958469.89,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 270894035676.27,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 281135886435.69,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 54702912385.23,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 53909252220.51,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 17192223524.71,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 5520729200.32,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 59310724.46,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 1605764764.88,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 1853763865.81,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 28153831489.89,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 27242512886.45,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 26909891269.13,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": 25638946497.35,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2026Q1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -1005514179.59,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 51690610946.5,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 2609048.49,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 61427421796.18,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 303834844021.44,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 49875590112.37,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 244637811032.18,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 253959253909.07,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 172054171890.91,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 168838102514.79,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 57370818034.33,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 14892277570.91,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 190112246.58,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 7253499600.68,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 8320061659.66,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 85310324833.67,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 82320067101.68,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 61522204989.35,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -31641898948.89,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025FY",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -73427081208.87,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 51753057846.45,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 5235061677.5,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 55858862716.48,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 304738184929.86,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 39033160057.01,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 257069964386.23,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 265705024872.85,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 130903889634.88,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 128453707655.86,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 41426154052.85,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 11183972073.77,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 113086640.98,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 4478672252.48,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 5503383668.62,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 66898804746.17,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 64626746712.18,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 38196802155.27,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -5423368095.74,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q3",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -43243803506.28,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 51644880716.93,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 2853742406.19,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 54971731959.6,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 292257789095.51,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 43122202832.76,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 238646536390.48,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 249135586262.75003,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 91093762553.97,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 89389354416.84,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 28353948643.16,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 7777491083.93,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 73901545.96,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 3260462949.46,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 3694704172.74,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 46986681449.24,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 45402962298.1,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 13119061031.33,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -314350963.69,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025H1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -39892813631.78,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 52199240419.27,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 2142658699.29,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 54798455069.13,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 312368697395.05,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 44178362224.66,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 258357842676.41,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 268190335170.39,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 51443450583.77,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 50600957885.78,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 14433297495.64,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 4061430550.43,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 26350331.91,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 1495322480.9,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 1919959143.43,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 27774636011.61,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 26847474238.76,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 8809195646.38,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -624221953.78,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2025Q1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -1607488478.75,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "monetary_funds",
+    "metric_name": "货币资金",
+    "value": 59295822956.89,
+    "unit": "元",
+    "raw_key": "货币资金"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "accounts_receivable",
+    "metric_name": "应收账款",
+    "value": 2003382160.25,
+    "unit": "元",
+    "raw_key": "应收票据及应收账款"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "inventory",
+    "metric_name": "存货",
+    "value": 54343285157.47,
+    "unit": "元",
+    "raw_key": "存货"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 298944579918.7,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 56933264798.1,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "total_parent_equity",
+    "metric_name": "归属于母公司股东权益合计",
+    "value": 233105984399.47,
+    "unit": "元",
+    "raw_key": "归属于母公司股东权益合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "total_equity",
+    "metric_name": "所有者权益合计",
+    "value": 242011315120.6,
+    "unit": "元",
+    "raw_key": "所有者权益(或股东权益)合计"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "total_operate_income",
+    "metric_name": "营业总收入",
+    "value": 174144069958.24997,
+    "unit": "元",
+    "raw_key": "营业总收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 170899152276.34,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "total_operate_cost",
+    "metric_name": "营业总成本",
+    "value": 54523971452.57,
+    "unit": "元",
+    "raw_key": "营业总成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "operate_cost",
+    "metric_name": "营业成本",
+    "value": 13789482367.98,
+    "unit": "元",
+    "raw_key": "营业成本"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "research_expense",
+    "metric_name": "研发费用",
+    "value": 218375472.87,
+    "unit": "元",
+    "raw_key": "研发费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "sale_expense",
+    "metric_name": "销售费用",
+    "value": 5639300059.49,
+    "unit": "元",
+    "raw_key": "销售费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "manage_expense",
+    "metric_name": "管理费用",
+    "value": 9315650060.38,
+    "unit": "元",
+    "raw_key": "管理费用"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 89334728025.9,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "parent_netprofit",
+    "metric_name": "归属于母公司股东的净利润",
+    "value": 86228146421.62,
+    "unit": "元",
+    "raw_key": "归属于母公司所有者的净利润"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 92463692168.43,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -1785202630.71,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "600519",
+    "report_period": "2024FY",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -71067506484.81,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  }
+]

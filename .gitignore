@@ -42,7 +42,17 @@ secrets.*
 
 # ---------- 本地数据 / 缓存 / 运行产物 ----------
 backend/data/*.sqlite
+backend/data/*.sqlite-wal
+backend/data/*.sqlite-shm
 backend/data/qdrant/
+# T1-10：下载的定期报告 PDF 与快照不进 git（红线 1 / 契约 §5.3）；fixture 集（tests/fixtures）要进 git
+backend/data/filings/
+backend/data/snapshots/
+# fixture 生成物（录制数据本身进 git，由它构建出来的库里产物不进）
+backend/tests/fixtures/*.sqlite
+# 派生副本（design/docs 是唯一事实来源，导出物不入库）
+design/txt/
+design/design.full.md
 *.log
 .pytest_cache/
 __pycache__/

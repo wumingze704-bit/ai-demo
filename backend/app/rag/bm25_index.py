@@ -57,6 +57,9 @@ class Bm25Doc:
     section: str | None
     page: int | None
     source_file: str | None
+    source_url: str | None = None
+    suspicious: bool = False
+    owner_user_id: str | None = None
 
 
 class BM25Index:
@@ -76,10 +79,18 @@ class BM25Index:
         *,
         stock_code: str | None = None,
         report_period: str | None = None,
+        owner_user_id: str | None = None,
     ) -> "BM25Index":
-        """从 SQLite 只读重建索引（只含 active chunk；可选按股票代码/报告期过滤语料）。"""
+        """从 SQLite 只读重建索引（只含 active chunk；按股票代码 / 报告期 / 归属过滤语料）。
+
+        `owner_user_id`：红线 9 / S1-rag.md §4.4 在线步骤 2——只装「公共文档或本人上传」的 chunk；
+        不给（None）时只装公共文档（不能把别人的私有文档装进检索语料）。
+        """
         rows = sqlite_db.fetch_active_chunks(
-            db_path=db_path, stock_code=stock_code, report_period=report_period
+            db_path=db_path,
+            stock_code=stock_code,
+            report_period=report_period,
+            owner_user_id=owner_user_id,
         )
         docs = [
             Bm25Doc(
@@ -91,6 +102,9 @@ class BM25Index:
                 section=row.get("section"),
                 page=row.get("page"),
                 source_file=row.get("source_file"),
+                source_url=row.get("source_url"),
+                suspicious=bool(row.get("suspicious")),
+                owner_user_id=row.get("owner_user_id"),
             )
             for row in rows
         ]

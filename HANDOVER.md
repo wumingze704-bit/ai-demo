@@ -6,8 +6,8 @@
 ## 1. 当前状态
 
 - 最后更新：2026-12-23
-- 已完成：T0-01…T0-09、T1-01…T1-08、T2-01…T2-08；设计已重组为 S0–S9 + `contracts.md`，代码尚未按新设计修改（差距见 §4）。
-- 下一步：T1-09 → T1-10 → T2-09 → T2-10 → T2-13 → S3（T3-01 起）。
+- 已完成：T0-01…T0-09、T1-01…T1-09、T1-12、T2-01…T2-08；T1-10 / T1-11 进行中（见 `PROGRESS.md §2 上次停点`）；设计已重组为 S0–S9 + `contracts.md`，代码尚未按新设计全部修改（差距见 §4）。
+- 下一步：T1-10 收尾（`seed_data` → fixture 构建器）→ T1-11 收尾（真 PDF 入库核对）→ T1-13 → T2-09 → T2-10 → T2-13 → S3（T3-01 起）。
 - 依赖：`requirements.txt` 已含 fastapi / pydantic-settings / langgraph / langgraph-checkpoint-sqlite / aiosqlite / qdrant-client / rank-bm25 / openpyxl / pdfplumber / httpx / redis（可选）/ reportlab / pytest；T1-09 加 akshare。代码需兼容 Python 3.11+。
 
 ## 2. 文件地图
@@ -28,7 +28,10 @@
 | 护栏        | `app/core/guardrails.py`、`stream_guard.py`                                                                  | 输入护栏 / 输出合规 / 免责声明；流式攒批 + 滑动窗口 + 撤回                                                      |
 | 幂等        | `app/core/idempotency.py`                                                                                    | chat `request_id`、approvals 乐观锁、ingest 辅助                                                                |
 | 部署        | `deploy/docker-compose.qdrant.yml`、`deploy/qdrant/production.yaml`                                          | Qdrant 单容器、int8 量化                                                                                        |
-| 测试        | `backend/tests/`                                                                                             | 每个模块一份测试；126 passed（2026-12-23 开发机重跑，见 PROGRESS §6）                                        |
+| 测试        | `backend/tests/`                                                                                             | 每个模块一份测试；142 passed（2026-12-23 开发机重跑，见 PROGRESS §6）                                        |
+| 外部数据    | `app/market_data/`（models / normalize / throttle / akshare_provider / cninfo_provider / fixture_provider / tushare_provider / factory） | 四个 Protocol 的适配层、字段归一、出站闸门（限流 / 超时 / 重试 / 熔断）、`market_data_health()` |
+| 同步与录制  | `app/scripts/record_fixtures.py`、`app/scripts/sync_market_data.py`                                          | 录制真实 fixture 集（进 git）；同步财报 / 新闻 / 定期报告、`sync_health()`、快照导出                          |
+| 章节与扫描  | `app/rag/sections.py`、`app/rag/scan.py`                                                                     | 定期报告章节截取（命中率统计）；入库注入特征扫描（`suspicious`，红线 12）                                     |
 
 ## 3. 对外函数签名（S3 起会直接调用的）
 
@@ -129,6 +132,7 @@ class ApprovalStore(db_path=None, *, ttl_s=1800):
 | 写连接未开 WAL；`.gitignore` 缺 `data/filings/`、`data/snapshots/`、`design/txt/`                                                   | WAL + busy_timeout；补齐忽略项                                             | T1-10                                               |
 | `documents` / `rag_documents` / payload 无 `owner_user_id`，检索无归属过滤                                                          | 上传私有，检索限"公共或本人"                                               | T1-11                                               |
 | `fetch_market_sentiment` 读 mock JSON，缓存 60s                                                                                     | 走 `market_data/`，缓存 300s / 行情 30s，`retry_on_timeout=false`          | T2-09                                               |
+| `seed_data.py` 仍生成虚构数据与 `sentiment_mock.json`（fixture 集与同步脚本已就绪，但还没接过来）                                   | 由 `tests/fixtures/` 构建 `fixture.sqlite`，删虚构数字与 mock              | T1-10 收尾                                          |
 | `ToolBudget` 单层；执行器对所有工具超时重试；`calculate_metric` 无 `roe`                                                            | 分支 5 / 请求 15；外部数据工具不重试；加 `roe`                             | T2-09                                               |
 | `LLMRouter` 无 tools / 流式 / JSON 输出 / 缓存命中计量；无 Mock LLM                                                                 | S2 §3.1–3.5                                                                | T2-09…T2-13                                         |
 | `GraphState` 26 字段、无 reducer；`ChatRequest` / `ThreadCreateRequest` 含 `user_id`；`approvals` / `trace_events` 无 `user_id`     | S3 §3.1；契约 §5.1 / §7                                                    | T3-01                                               |

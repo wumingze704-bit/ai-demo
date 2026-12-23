@@ -54,10 +54,11 @@ def test_payload_truncates_text_to_1000_chars() -> None:
     chunk = _chunk("chunk-long", text="甲" * (PAYLOAD_TEXT_LIMIT + 500))
     payload = chunk.payload()
     assert len(payload["text"]) == PAYLOAD_TEXT_LIMIT
-    # payload 字段名逐字对齐 contracts.md §5.2
+    # payload 字段名逐字对齐 contracts.md §5.2（+ S1 新增的 source_url / suspicious / owner_user_id）
     assert set(payload) == {
         "doc_id", "chunk_id", "stock_code", "report_period", "section", "page",
-        "source_file", "version", "content_hash", "active", "text",
+        "source_file", "source_url", "version", "content_hash", "active", "suspicious",
+        "owner_user_id", "text",
     }
 
 

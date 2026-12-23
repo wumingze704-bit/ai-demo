@@ -1,0 +1,506 @@
+[
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 57823436999999.99,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 53423272000000.0,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 695947000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 288278000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 1544650000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -1906685000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q3",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 636990000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 57070592999999.99,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 52714748999999.99,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 465859000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 176475000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 1369013000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -1454367000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026H1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 213990000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 55772584000000.0,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 51416824999999.99,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 230370000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 88013000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 1416276000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -776484000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2026Q1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": -379279000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 53477772999999.99,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 49205748999999.99,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 838270000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 370766000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 1890530000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -2417582000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025FY",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 35005000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 52813420999999.99,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 48619638000000.0,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 640028000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 271882000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 1549207000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -1978307000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q3",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 190094000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 52317931000000.01,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 48179055000000.01,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 427092000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 168803000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 786317000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -1177672000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025H1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 536328000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 51547044999999.99,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 47486219000000.01,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 212774000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 84709000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 942479000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -797534000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2025Q1",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 386082000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "total_assets",
+    "metric_name": "资产总计",
+    "value": 48821746000000.0,
+    "unit": "元",
+    "raw_key": "资产总计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "total_liabilities",
+    "metric_name": "负债合计",
+    "value": 44834480000000.0,
+    "unit": "元",
+    "raw_key": "负债合计"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "operate_income",
+    "metric_name": "营业收入",
+    "value": 821803000000.0,
+    "unit": "元",
+    "raw_key": "营业收入"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "netprofit",
+    "metric_name": "净利润",
+    "value": 366946000000.0,
+    "unit": "元",
+    "raw_key": "净利润"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "netcash_operate",
+    "metric_name": "经营活动产生的现金流量净额",
+    "value": 579194000000.0,
+    "unit": "元",
+    "raw_key": "经营活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "netcash_invest",
+    "metric_name": "投资活动产生的现金流量净额",
+    "value": -1471468000000.0,
+    "unit": "元",
+    "raw_key": "投资活动产生的现金流量净额"
+  },
+  {
+    "stock_code": "601398",
+    "report_period": "2024FY",
+    "metric_key": "netcash_finance",
+    "metric_name": "筹资活动产生的现金流量净额",
+    "value": 415683000000.0,
+    "unit": "元",
+    "raw_key": "筹资活动产生的现金流量净额"
+  }
+]
