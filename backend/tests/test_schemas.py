@@ -7,7 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from app import schemas
 
-# 03-graph.md §3.1 的 26 个 GraphState 字段（逐字对照；多一个/少一个都说明偏离契约）
+# S3-vertical-slice.md §3.1 的 26 个 GraphState 字段（逐字对照；多一个/少一个都说明偏离契约）
 GRAPH_STATE_FIELDS = {
     "trace_id", "thread_id", "user_id", "request_id", "query", "rewritten_query", "history",
     "summary", "profile", "intent", "slots", "confidence", "need_clarify", "clarify_question",
@@ -17,7 +17,7 @@ GRAPH_STATE_FIELDS = {
 
 
 def test_graph_state_fields_match_design() -> None:
-    """GraphState 字段集合 == §3.1（26 个）：防后续加字段忘同步设计契约。"""
+    """GraphState 字段集合 == S3-vertical-slice.md §3.1（26 个）：防后续加字段忘同步设计契约。"""
     assert set(schemas.GraphState.__annotations__) == GRAPH_STATE_FIELDS
 
 
@@ -41,7 +41,7 @@ def test_stock_code_and_report_period_patterns() -> None:
 
 
 def test_chat_and_resume_requests() -> None:
-    """§7.1 `/api/chat` 与 `/api/chat/resume`：必填/长度校验 + decision 枚举只允许 approve/reject。"""
+    """contracts.md §7.1 `/api/chat` 与 `/api/chat/resume`：必填/长度校验 + decision 枚举只允许 approve/reject。"""
     req = schemas.ChatRequest(
         request_id="req-1", thread_id="thread-1", user_id="u-1", query="贵州茅台 2026Q3 营业收入多少",
     )
@@ -61,7 +61,7 @@ def test_chat_and_resume_requests() -> None:
 
 
 def test_feedback_and_upload_models() -> None:
-    """§7.1 feedback（rating 仅 up/down）与 upload（multipart 字段走红线 2 正则 + 响应字段逐字对齐）。"""
+    """contracts.md §7.1 feedback（rating 仅 up/down）与 upload（multipart 字段走红线 2 正则 + 响应字段逐字对齐）。"""
     feedback = schemas.FeedbackRequest(trace_id="tr-1", rating="down", comment="数字不一致")
     assert feedback.rating == "down"
     with pytest.raises(ValidationError):
@@ -76,14 +76,14 @@ def test_feedback_and_upload_models() -> None:
     response = schemas.UploadResponse(
         task_id="task-1", doc_id="doc-1", version=1, chunks=3, skipped_duplicate=False,
     )
-    # 响应字段名与 §7.1 完全一致（不多不少）
+    # 响应字段名与 contracts.md §7.1 完全一致（不多不少）
     assert response.model_dump() == {
         "task_id": "task-1", "doc_id": "doc-1", "version": 1, "chunks": 3, "skipped_duplicate": False,
     }
 
 
 def test_error_and_healthz_models() -> None:
-    """§7.1：错误体固定 `{code, message, trace_id}`；`/healthz` 固定 `{status, qdrant, sqlite, model}`。"""
+    """contracts.md §7.1：错误体固定 `{code, message, trace_id}`；`/healthz` 固定 `{status, qdrant, sqlite, model}`。"""
     error = schemas.ErrorResponse(code="4002", message="输入被 Guardrail 拦截", trace_id="tr-1")
     assert set(error.model_dump()) == {"code", "message", "trace_id"}
     health = schemas.HealthzResponse(status="ok", qdrant="local", sqlite="ok", model="deepseek-flash")
@@ -91,7 +91,7 @@ def test_error_and_healthz_models() -> None:
 
 
 def test_sse_event_union_discriminates_by_type() -> None:
-    """§7.2：8 类 SSE 事件按 `type` 判别联合解析；未知 type 必须报错（W3 序列化 / W5 前端消费依赖）。"""
+    """contracts.md §7.2：8 类 SSE 事件按 `type` 判别联合解析；未知 type 必须报错（S3 序列化 / S9 前端消费依赖）。"""
     adapter = TypeAdapter(schemas.SSEEvent)
 
     token = adapter.validate_python({"type": "token", "content": "你好"})

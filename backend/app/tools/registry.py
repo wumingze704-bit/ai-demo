@@ -1,4 +1,4 @@
-"""工具注册表与工具层公共类型（契约：design/docs/07-tools.md §4.5、16-redlines.md 红线 5 / 11）。
+"""工具注册表与工具层公共类型（契约：design/docs/S2-infra.md §4.5、contracts.md 红线 5 / 11）。
 
 - `ToolSpec`：声明式工具定义（name / description / JSON Schema `parameters` / allowed_intents /
   timeout_s=10s / max_calls_per_turn / idempotent / cache_ttl / read_only）；
@@ -14,7 +14,7 @@ from typing import Any, Callable, Sequence
 
 from pydantic import BaseModel
 
-# ---- 5 个内置工具名（07 §4.5；W3 节点 / 评测按这些名字引用） ----
+# ---- 5 个内置工具名（S2-infra.md §4.5；S3 节点 / 评测按这些名字引用） ----
 TOOL_QUERY_FINANCIAL_DB = "query_financial_db"
 TOOL_SEARCH_FINANCIAL_DOCS = "search_financial_docs"
 TOOL_FETCH_MARKET_SENTIMENT = "fetch_market_sentiment"
@@ -28,7 +28,7 @@ BUILTIN_TOOL_NAMES: tuple[str, ...] = (
     TOOL_ASK_CLARIFY,
 )
 
-# ---- 意图枚举（04-intent-routing.md：8 个固定意图 + unknown 兜底） ----
+# ---- 意图枚举（S4-intent-memory-context.md：8 个固定意图 + unknown 兜底） ----
 INTENTS: tuple[str, ...] = (
     "metric_lookup",
     "fundamental_analysis",
@@ -41,12 +41,12 @@ INTENTS: tuple[str, ...] = (
     "unknown",
 )
 
-# 红线 5 / 07 §4.5：`allowed_tools[intent]` 白名单（执行层校验；越权调用记录 tool_denied）
+# 红线 5 / S2-infra.md §4.5：`allowed_tools[intent]` 白名单（执行层校验；越权调用记录 tool_denied）
 # 说明：
-# - chitchat / out_of_scope 直接话术回复，不允许调用任何工具（17 §10.1 g06/g07 断言“不调用工具”）；
-# - unknown 只允许 ask_clarify（04 §4.1：置信度不足先澄清）；
+# - chitchat / out_of_scope 直接话术回复，不允许调用任何工具（S7-eval.md §10.1 g06/g07 断言“不调用工具”）；
+# - unknown 只允许 ask_clarify（S4-intent-memory-context.md §4.1：置信度不足先澄清）；
 # - metric_lookup / compare 只需 SQLite 精确查询 + calculate_metric（红线 4 不让模型算数）；
-# - advice_request 只允许查询类工具（本 Demo 无任何交易/写工具；04 §4.1 只给客观数据 + 风险提示）；
+# - advice_request 只允许查询类工具（本 Demo 无任何交易/写工具；S4-intent-memory-context.md §4.1 只给客观数据 + 风险提示）；
 # - comprehensive_analysis 允许全部 5 个工具（财报 + 舆情 + 计算 + 澄清）。
 ALLOWED_TOOLS: dict[str, tuple[str, ...]] = {
     "metric_lookup": (TOOL_QUERY_FINANCIAL_DB, TOOL_CALCULATE_METRIC, TOOL_ASK_CLARIFY),
@@ -71,7 +71,7 @@ ALLOWED_TOOLS: dict[str, tuple[str, ...]] = {
     "unknown": (TOOL_ASK_CLARIFY,),
 }
 
-# 07 §4.5 / 红线 5：默认单工具超时 10s；单轮全局最多 5 次调用
+# S2-infra.md §4.5 / 红线 5：默认单工具超时 10s；单轮全局最多 5 次调用
 TOOL_TIMEOUT_S = 10.0
 MAX_TOOL_CALLS_PER_TURN = 5
 
@@ -102,7 +102,7 @@ def json_schema_for(model: type[BaseModel]) -> dict[str, Any]:
     """由 Pydantic 参数模型生成 JSON Schema（含 type / enum / pattern / required）。
 
     `additionalProperties: false`（参数模型统一 `extra="forbid"`）：模型多传字段会被判 schema 错误，
-    走“回给模型重生成 ≤1 次”的重试链（07 §4.5 步骤 2）。
+    走“回给模型重生成 ≤1 次”的重试链（S2-infra.md §4.5 步骤 2）。
     """
     schema = model.model_json_schema()
     schema.setdefault("type", "object")
@@ -112,7 +112,7 @@ def json_schema_for(model: type[BaseModel]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class ToolSpec:
-    """单个工具的声明式定义（07 §4.5 表格字段逐项对齐）。"""
+    """单个工具的声明式定义（S2-infra.md §4.5 表格字段逐项对齐）。"""
 
     name: str
     description: str               # 语义化描述（含适用场景，供 LLM 选工具；禁止模糊描述）
@@ -120,8 +120,8 @@ class ToolSpec:
     allowed_intents: tuple[str, ...] = ()
     timeout_s: float = TOOL_TIMEOUT_S
     max_calls_per_turn: int = MAX_TOOL_CALLS_PER_TURN
-    idempotent: bool = True        # 读工具幂等；写工具本 Demo 不提供（07 §4.5）
-    cache_ttl: int = 0             # 秒；0 = 不缓存（07 §4.5 步骤 5：sentiment 60s / query_financial_db 10min）
+    idempotent: bool = True        # 读工具幂等；写工具本 Demo 不提供（S2-infra.md §4.5）
+    cache_ttl: int = 0             # 秒；0 = 不缓存（S2-infra.md §4.5 步骤 5：sentiment 60s / query_financial_db 10min）
     read_only: bool = True         # 是否只读（本 Demo 全部只读）
     source: str = ""               # 结果来源标签（SQLite / RAG / Mock / 计算工具 / 规则 ...）
 

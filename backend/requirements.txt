@@ -1,5 +1,5 @@
 # stock-agent-demo 后端依赖
-# 设计目标：Python 3.12（design/docs/01-architecture.md §1.2）；当前代码保持 3.11+ 兼容
+# 设计目标：Python 3.12（design/docs/S0-foundation.md §1.2）；当前代码保持 3.11+ 兼容
 # 安装：cd backend && pip install -r requirements.txt
 
 # --- Web / 校验 ---

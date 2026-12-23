@@ -1,7 +1,7 @@
 """T1-01 验证：14 表 schema、只读连接拒绝写、参数化查询 + 正则校验、联合索引生效。
 
 对应 DoD（TASKS.md T1-01）：建表成功；只读连接拒绝写；非法股票代码被正则拒绝；`EXPLAIN QUERY PLAN` 走索引。
-契约：13-data-model.md §5.1、16-redlines.md 红线 2、11-resilience-idempotency.md §4.9。
+契约：contracts.md §5.1、contracts.md 红线 2、S2-infra.md §4.9。
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from app.scripts import seed_data
 
 
 def test_init_schema_creates_all_14_tables(tmp_path: Path) -> None:
-    """schema.sql 建齐 13 §5.1 的 14 张表；重复执行幂等（IF NOT EXISTS）。"""
+    """schema.sql 建齐 contracts.md §5.1 的 14 张表；重复执行幂等（IF NOT EXISTS）。"""
     db_path = tmp_path / "t.sqlite"
     db.init_schema(db_path)
     db.init_schema(db_path)  # 幂等：再执行一次不应报错
@@ -90,7 +90,7 @@ def test_query_financial_db_parameterized_and_validates(tmp_path: Path) -> None:
 
 
 def test_joint_index_is_used(tmp_path: Path) -> None:
-    """11 §4.9：按 (stock_code, report_period) 查询必须走联合索引（EXPLAIN QUERY PLAN 断言）。"""
+    """S2-infra.md §4.9：按 (stock_code, report_period) 查询必须走联合索引（EXPLAIN QUERY PLAN 断言）。"""
     db_path = tmp_path / "t.sqlite"
     db.init_schema(db_path)
     conn = db.connect_readonly(db_path)
@@ -106,7 +106,7 @@ def test_joint_index_is_used(tmp_path: Path) -> None:
 
 
 def test_seed_data_works_with_full_schema_and_queryable(tmp_path: Path) -> None:
-    """W0 seed_data 优先执行 W1 的 14 表 schema.sql，重建后数据可被 query_financial_db 只读查询。
+    """S0 seed_data 优先执行 S1 的 14 表 schema.sql，重建后数据可被 query_financial_db 只读查询。
 
     同时验证 g01 / g12 两个 golden 场景所需数值：茅台 2026Q3 营业收入 1297.5；宁德时代 2026Q3 资产负债率 85.0。
     """

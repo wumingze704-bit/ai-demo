@@ -1,7 +1,7 @@
 """T1-05 验证：语义切分（表格不截断、正文 400–800 字、overlap 80–120、无半句孤立 chunk、合并 ≤2 次）。
 
 对应 DoD（TASKS.md T1-05）：单测 `test_chunker.py` 通过：不截断表格、无半句孤立 chunk。
-契约：06-rag.md §4.4 离线步骤 3、16-redlines.md 红线 3。
+契约：S1-rag.md §4.4 离线步骤 3、contracts.md 红线 3。
 """
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ def test_incomplete_sentence_chunk_merges_with_next() -> None:
 
 
 def test_table_without_rows_is_merged() -> None:
-    """只含表头无数据的表格 XML 视为不完整，与相邻 chunk 合并（06 §4.4 离线步骤 3）。"""
+    """只含表头无数据的表格 XML 视为不完整，与相邻 chunk 合并（S1-rag.md §4.4 离线步骤 3）。"""
     empty_table = "<financial_table>\n</financial_table>"
     doc = ParsedDocument(
         source_file="empty_table.xlsx",
@@ -156,7 +156,7 @@ def test_merge_limit_is_two_times() -> None:
 
 
 def test_invalid_overlap_or_bounds_rejected() -> None:
-    """参数边界：overlap 超出 80–120 或 min ≥ max 直接拒绝（避免生成违反 06 §4.4 的切分）。"""
+    """参数边界：overlap 超出 80–120 或 min ≥ max 直接拒绝（避免生成违反 S1-rag.md §4.4 的切分）。"""
     doc = ParsedDocument(source_file="x.txt", file_type="xlsx", blocks=[])
     with pytest.raises(ValueError):
         chunk_document(doc, overlap=50)

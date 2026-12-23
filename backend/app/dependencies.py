@@ -1,4 +1,4 @@
-"""请求上下文依赖：`trace_id` 透传/生成 + `user_id`/`trace_id` 上下文（契约：15-api-sse-env.md §7.1、红线 8）。
+"""请求上下文依赖：`trace_id` 透传/生成 + `user_id`/`trace_id` 上下文（契约：contracts.md §7.1、红线 8）。
 
 - 红线 8：每个请求都必须有 `trace_id` —— 优先读请求头 `X-Trace-Id`，缺省生成 uuid4 hex；
 - `dependencies` 把 trace_id / user_id 写入 `contextvars`，供 core/agents/db 等模块在任意深度取用；
@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from fastapi import Header
 
-# 请求头名与 15-api-sse-env.md §7.1 对齐：/api/chat 响应带 X-Trace-Id；X-User-Id 为可选上下文
+# 请求头名与 contracts.md §7.1 对齐：/api/chat 响应带 X-Trace-Id；X-User-Id 为可选上下文
 TRACE_ID_HEADER = "X-Trace-Id"
 USER_ID_HEADER = "X-User-Id"
 # 请求头长度上限：超长值直接丢弃（防日志/DB 被塞垃圾，也避免把注入串带进后续链路，红线 9）

@@ -1,7 +1,7 @@
 """T2-04 验证：5 个内置工具 + SafeToolExecutor（白名单 / Schema 重试≤1 / 单轮≤5 熔断 / 10s 超时重试 1 / 缓存 / tool_calls 留痕）。
 
 对应 DoD（TASKS.md T2-04）：越权拒绝 / 参数错重试 / 超时 / 预算熔断 / 落库记录。
-契约：07-tools.md §4.5、16-redlines.md 红线 4/5/10、13-data-model.md §5.1（tool_calls）。
+契约：S2-infra.md §4.5、contracts.md 红线 4/5/10、contracts.md §5.1（tool_calls）。
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def _tool_calls(db_path: Path) -> list[dict[str, Any]]:
 
 
 def test_registry_declares_five_tools_with_stable_schema() -> None:
-    """07 §4.5：5 个内置工具声明齐全（JSON Schema / 白名单 / TTL）；Schema 列表按 name 排序（红线 11）。"""
+    """S2-infra.md §4.5：5 个内置工具声明齐全（JSON Schema / 白名单 / TTL）；Schema 列表按 name 排序（红线 11）。"""
     registry = build_default_registry()
     assert registry.names() == sorted(BUILTIN_TOOL_NAMES) and len(registry.names()) == 5
     schemas = registry.llm_schemas()
@@ -93,7 +93,7 @@ def test_registry_declares_five_tools_with_stable_schema() -> None:
     assert registry.is_allowed("not_a_tool", "metric_lookup") is False
     assert ALLOWED_TOOLS["sentiment_analysis"] == ("fetch_market_sentiment", "ask_clarify")
 
-    # 07 §4.5 步骤 5 缓存 TTL：sentiment 60s / query_financial_db 600s / search 300s
+    # S2-infra.md §4.5 步骤 5 缓存 TTL：sentiment 60s / query_financial_db 600s / search 300s
     specs = {spec.name: spec for spec in registry.specs()}
     assert specs["fetch_market_sentiment"].cache_ttl == 60
     assert specs["query_financial_db"].cache_ttl == 600
@@ -119,7 +119,7 @@ def test_query_financial_db_success_and_tool_calls_logged(seeded) -> None:
     row = result.data["rows"][0]
     assert row["stock_code"] == "600519" and row["report_period"] == "2026Q3"
     assert row["metric_name"] == "营业收入" and row["value"] == pytest.approx(1297.5) and row["unit"] == "亿元"
-    # 07 §4.5 步骤 6：统一 envelope 恰好 6 个字段
+    # S2-infra.md §4.5 步骤 6：统一 envelope 恰好 6 个字段
     assert set(result.to_dict()) == {"ok", "data", "source", "confidence", "latency_ms", "error"}
     assert result.to_dict()["ok"] is True and result.to_dict()["error"] is None
 
@@ -151,7 +151,7 @@ def test_whitelist_denies_unauthorized_and_unknown_tool(seeded) -> None:
 
 
 def test_schema_error_retries_once_with_repaired_args(seeded) -> None:
-    """07 §4.5 步骤 2：参数非法（非法股票代码）→ 错误回给模型重生成最多 1 次 → 修复后成功。"""
+    """S2-infra.md §4.5 步骤 2：参数非法（非法股票代码）→ 错误回给模型重生成最多 1 次 → 修复后成功。"""
     executor, db_path, _ = seeded
     bad_args = {"stock_code": "12345X", "report_period": "2026Q3", "metrics": ["revenue"]}
     retry_calls: list[tuple[str, str]] = []
@@ -204,7 +204,7 @@ def test_schema_error_without_repair_or_after_retry_returns_schema_error(seeded)
 
 
 def test_budget_circuit_breaker_global_and_per_tool(seeded) -> None:
-    """07 §4.5 步骤 3 / 红线 5：单轮最大 5 次熔断（tool_budget_exceeded）；单工具上限同样生效。"""
+    """S2-infra.md §4.5 步骤 3 / 红线 5：单轮最大 5 次熔断（tool_budget_exceeded）；单工具上限同样生效。"""
     executor, db_path, _ = seeded
     budget = executor.new_turn_budget()
     assert isinstance(budget, ToolBudget) and budget.remaining() == 5
@@ -254,7 +254,7 @@ def test_budget_circuit_breaker_global_and_per_tool(seeded) -> None:
 
 
 def test_timeout_retries_once_and_degrades(tmp_path: Path) -> None:
-    """07 §4.5 步骤 4：`asyncio.wait_for` 超时 → 退避重试 1 次 → 仍失败 → degraded（status=timeout）+ 留痕。"""
+    """S2-infra.md §4.5 步骤 4：`asyncio.wait_for` 超时 → 退避重试 1 次 → 仍失败 → degraded（status=timeout）+ 留痕。"""
     db_path = tmp_path / "timeout.sqlite"
     sqlite_db.init_schema(db_path)
     invocations: list[int] = []
@@ -294,7 +294,7 @@ def test_timeout_retries_once_and_degrades(tmp_path: Path) -> None:
 
 
 def test_cache_hit_marks_source_cache(seeded) -> None:
-    """07 §4.5 步骤 5 / T2-03：相同参数第二次调用命中缓存（source="缓存"、cached=True），仍全量留痕。"""
+    """S2-infra.md §4.5 步骤 5 / T2-03：相同参数第二次调用命中缓存（source="缓存"、cached=True），仍全量留痕。"""
     executor, db_path, _ = seeded
     args = {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["revenue"]}
     first = asyncio.run(executor.execute("query_financial_db", args, intent="metric_lookup"))

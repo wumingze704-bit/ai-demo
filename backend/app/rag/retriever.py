@@ -1,4 +1,4 @@
-"""在线检索（契约：design/docs/06-rag.md §4.4 在线步骤 1–8；红线 10 降级；红线 6 引用封装；DI-001 过滤口径）。
+"""在线检索（契约：design/docs/S1-rag.md §4.4 在线步骤 1–8；红线 10 降级；红线 6 引用封装；DI-001 过滤口径）。
 
 流水线（`Retriever.retrieve`）：
 1. query 改写 `rewrite_query(original, slots)`（补全股票代码/报告期/指标同义词，口语→术语）；
@@ -8,7 +8,7 @@
 5. Rerank（api / 本地启发式）→ 取 Top 3–5，保留 `score ≥ 0.35`；
 6. 无依据兜底：0 条达标 → `rag_hit=false` + `fallback_message="知识库未找到相关依据（已降级）"`（不调用生成式“猜”）；
 7. 引用封装：每条选中 chunk 生成 `citation_id`(1..n) 与 `{source, page, section, snippet(≤200字), score}`；
-8. 上下文压缩（用 deepseek-flash 抽证据句，`EVIDENCE_COMPRESS`）由 W3 生成节点按开关实现（W1 不做 LLM 调用）。
+8. 上下文压缩（用 deepseek-flash 抽证据句，`EVIDENCE_COMPRESS`）由 S3 生成节点按开关实现（S1 不做 LLM 调用）。
 
 降级（红线 10）：
 - Qdrant 不可达 → 只用 BM25 + SQLite，`degraded=True`；
@@ -38,18 +38,18 @@ from app.rag.rerank import (
 
 logger = logging.getLogger(__name__)
 
-# 06 §4.4 在线步骤 3/4/5 的检索参数
+# S1-rag.md §4.4 在线步骤 3/4/5 的检索参数
 VECTOR_TOP_K = 20                # 向量路召回条数
 VECTOR_SCORE_THRESHOLD = 0.2     # 向量路分数阈值（≈0.2）
 BM25_TOP_K = 20                  # 关键词路召回条数
-RRF_K = 60                       # RRF 平滑常数 k=60（06 §4.4 在线步骤 4）
+RRF_K = 60                       # RRF 平滑常数 k=60（S1-rag.md §4.4 在线步骤 4）
 RRF_TOP_K = 20                   # RRF 融合后候选数量（Top 20）
-SNIPPET_MAX_CHARS = 200          # citation 片段 ≤ 200 字（06 §4.4 在线步骤 7）
+SNIPPET_MAX_CHARS = 200          # citation 片段 ≤ 200 字（S1-rag.md §4.4 在线步骤 7）
 
-# 无依据兜底话术（06 §4.4 在线步骤 6：显式说明“知识库未找到相关依据（已降级）”）
+# 无依据兜底话术（S1-rag.md §4.4 在线步骤 6：显式说明“知识库未找到相关依据（已降级）”）
 FALLBACK_MESSAGE = "知识库未找到相关依据（已降级）"
 
-# ---- query 改写用的口语 → 术语同义词（06 §4.4 在线步骤 1；与 seed 的 10 个指标名对齐）----
+# ---- query 改写用的口语 → 术语同义词（S1-rag.md §4.4 在线步骤 1；与 seed 的 10 个指标名对齐）----
 _METRIC_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("营收", "营业收入"),
     ("营业额", "营业收入"),
@@ -84,7 +84,7 @@ _PERIOD_HINTS: tuple[tuple[str, str], ...] = (
 
 
 def rewrite_query(original: str, slots: dict[str, Any] | None = None) -> str:
-    """query 改写：在原始 query 后补全“指标术语 / 股票代码 / 报告期”（06 §4.4 在线步骤 1）。
+    """query 改写：在原始 query 后补全“指标术语 / 股票代码 / 报告期”（S1-rag.md §4.4 在线步骤 1）。
 
     真实检索使用**改写后的完整 query**（向量 + BM25 都用它）；保留原文不替换，只追加术语，
     避免丢失用户口语里可能有用的信息。`slots` 里已有 stock_code / report_period 时也会补进 query（若原文未提及）。
@@ -130,7 +130,7 @@ def rewrite_query(original: str, slots: dict[str, Any] | None = None) -> str:
 
 @dataclass(frozen=True)
 class Citation:
-    """引用（06 §4.4 在线步骤 7；15 §7.2 `citation` 事件字段逐字对齐）。"""
+    """引用（S1-rag.md §4.4 在线步骤 7；contracts.md §7.2 `citation` 事件字段逐字对齐）。"""
 
     id: int
     source: str
@@ -173,7 +173,7 @@ def _rrf_merge(
     *,
     k: int = RRF_K,
 ) -> list[Candidate]:
-    """RRF(k=60) 融合两路召回并按 chunk_id 去重（06 §4.4 在线步骤 4）。
+    """RRF(k=60) 融合两路召回并按 chunk_id 去重（S1-rag.md §4.4 在线步骤 4）。
 
     融合分 = Σ 1/(k + rank)（rank 从 1 起；同一 chunk 被两路召回则两份贡献相加）；
     融合后按 rrf_score 降序取 Top 20 进入 Rerank。
@@ -253,7 +253,7 @@ class Retriever:
         vector_store: VectorStore | None = None,
         embedding_client: EmbeddingClient | None = None,
     ) -> "Retriever":
-        """从 `app.config.Settings` 构造（RERANK_* / QDRANT_* / EMBEDDING_* 全部来自 §八 变量）。"""
+        """从 `app.config.Settings` 构造（RERANK_* / QDRANT_* / EMBEDDING_* 全部来自 contracts.md §八 变量）。"""
         api_key = getattr(settings, "rerank_api_key", "")
         if hasattr(api_key, "get_secret_value"):
             api_key = api_key.get_secret_value()
@@ -277,11 +277,11 @@ class Retriever:
         report_period: str | None = None,
         top_k: int = RERANK_TOP_MAX,
     ) -> RetrievalResult:
-        """执行一次在线检索（06 §4.4 在线步骤 1–7）。
+        """执行一次在线检索（S1-rag.md §4.4 在线步骤 1–7）。
 
         - `stock_code` / `report_period`：槽位值（给定时先过正则，非法抛 `InvalidQueryParam` → 4001）；
           有值则作为过滤条件（Qdrant filter + BM25 filter），缺省不强行过滤（DI-001）；
-        - `top_k`：最终保留条数（按 06 §4.4 在线步骤 5 夹到 3–5）；
+        - `top_k`：最终保留条数（按 S1-rag.md §4.4 在线步骤 5 夹到 3–5）；
         - 返回 `RetrievalResult`：`rag_hit=False` 表示 0 条达标（调用方走无依据兜底，不生成式“猜”）。
         """
         if stock_code is not None:
@@ -318,7 +318,7 @@ class Retriever:
                     score_threshold=VECTOR_SCORE_THRESHOLD,
                     stock_code=stock_code,      # DI-001：有值必带，缺省不强行过滤
                     report_period=report_period,
-                    active=True,                # 13 §5.2：只检索当前有效版本
+                    active=True,                # contracts.md §5.2：只检索当前有效版本
                 )
             except VectorStoreUnavailable as exc:
                 degraded = True

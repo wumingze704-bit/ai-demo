@@ -1,9 +1,9 @@
-"""请求/响应模型 + GraphState（契约：design/docs/15-api-sse-env.md §7.1/§7.2、03-graph.md §3.1）。
+"""请求/响应模型 + GraphState（契约：design/docs/contracts.md §7.1/§7.2、S3-vertical-slice.md §3.1）。
 
 字段名与契约逐字对齐：
-- HTTP 9 个接口的请求/响应（§7.1）与错误码（`{code, message, trace_id}`）；
-- SSE 8 类事件（§7.2）：state / trace / citation / interrupt / guardrail_blocked / token / done / error；
-- `GraphState`（03-graph.md §3.1）字段名、注释一致。
+- HTTP 9 个接口的请求/响应（contracts.md §7.1）与错误码（`{code, message, trace_id}`）；
+- SSE 8 类事件（contracts.md §7.2）：state / trace / citation / interrupt / guardrail_blocked / token / done / error；
+- `GraphState`（S3-vertical-slice.md §3.1）字段名、注释一致。
 
 输入校验正则（红线 2）：股票代码 `^\\d{6}$`、报告期 `^\\d{4}(Q[1-4]|H1|FY)$`。
 """
@@ -19,45 +19,45 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 # ---------------------------------------------------------------------------
 # 股票代码固定 6 位数字（如 600519 / 300750）；用 ^...$ 全串匹配，防止 "600519abc" 混入
 STOCK_CODE_PATTERN = r"^\d{6}$"
-# 报告期格式：年 + 季度/半年/全年（如 2026Q3、2026H1、2026FY）；与 13-data-model.md 的 report_period 口径一致
+# 报告期格式：年 + 季度/半年/全年（如 2026Q3、2026H1、2026FY）；与 contracts.md 的 report_period 口径一致
 REPORT_PERIOD_PATTERN = r"^\d{4}(Q[1-4]|H1|FY)$"
 
-# 正则类型别名：W2 工具参数 / W3 路由可直接复用，避免各处手写正则漂移
+# 正则类型别名：S2 工具参数 / S3 路由可直接复用，避免各处手写正则漂移
 StockCode = Annotated[str, StringConstraints(pattern=STOCK_CODE_PATTERN)]
 ReportPeriod = Annotated[str, StringConstraints(pattern=REPORT_PERIOD_PATTERN)]
 
-# §7.1 `/api/chat/resume` 的 decision 取值：只允许 approve / reject（其它值 4001）
+# contracts.md §7.1 `/api/chat/resume` 的 decision 取值：只允许 approve / reject（其它值 4001）
 Decision = Literal["approve", "reject"]
-# §7.1 `/api/feedback` 的 rating 取值：up / down
+# contracts.md §7.1 `/api/feedback` 的 rating 取值：up / down
 FeedbackRating = Literal["up", "down"]
-# §7.2 `state` 事件的状态机取值（init→thinking→streaming→done / interrupted / blocked / error）
+# contracts.md §7.2 `state` 事件的状态机取值（init→thinking→streaming→done / interrupted / blocked / error）
 SSEState = Literal["init", "thinking", "streaming", "done", "interrupted", "blocked", "error"]
-# §7.1 错误码：4001 参数非法 / 4002 Guardrail 拦截 / 4003 幂等冲突 / 4004 不存在或越权 / 4290 限流 / 5001 模型 / 5002 检索
+# contracts.md §7.1 错误码：4001 参数非法 / 4002 Guardrail 拦截 / 4003 幂等冲突 / 4004 不存在或越权 / 4290 限流 / 5001 模型 / 5002 检索
 ErrorCode = Literal["4001", "4002", "4003", "4004", "4290", "5001", "5002"]
 
 
 # ---------------------------------------------------------------------------
-# GraphState（03-graph.md §3.1，字段逐字对齐；LangGraph StateGraph 使用）
+# GraphState（S3-vertical-slice.md §3.1，字段逐字对齐；LangGraph StateGraph 使用）
 # ---------------------------------------------------------------------------
 class GraphState(TypedDict, total=False):
-    """LangGraph 状态机的共享状态（03-graph.md §3.1）。
+    """LangGraph 状态机的共享状态（S3-vertical-slice.md §3.1）。
 
     `total=False`：各节点只返回自己负责的增量字段（LangGraph 合并更新），
-    因此所有键都是可选的；字段名与注释逐字对齐 §3.1，修改须走 DI 流程。
+    因此所有键都是可选的；字段名与注释逐字对齐 S3-vertical-slice.md §3.1，修改须走 DI 流程。
     """
 
     trace_id: str                    # 全链路 trace_id（红线 8：透传 header/state/日志/LLM/工具/DB）
     thread_id: str                   # 会话 id（checkpointer / 短期记忆按它取）
     user_id: str                     # 用户 id（红线 9：memory/messages/feedback 按 user_id 隔离）
-    request_id: str                  # chat 请求幂等键（11 §4.10）
+    request_id: str                  # chat 请求幂等键（S2-infra.md §4.10）
     query: str                       # 用户原始输入
     rewritten_query: str             # 改写后（完整语境）
     history: list[dict]              # 最近 5 轮原文
     summary: str                     # 短期摘要
     profile: dict                    # 长期画像（精简）
-    intent: str                      # 9 类意图之一（04-intent-routing.md）
+    intent: str                      # 9 类意图之一（S4-intent-memory-context.md）
     slots: dict                      # {stock_code, report_period, time_range, metrics, stock_codes}
-    confidence: float                # 意图置信度；< 0.75 走 clarify（04 §4.1）
+    confidence: float                # 意图置信度；< 0.75 走 clarify（S4-intent-memory-context.md §4.1）
     need_clarify: bool               # 是否进入 clarify 节点
     clarify_question: str            # 澄清问题（ask_clarify 工具生成）
     tasks: list[dict]                # supervisor 拆出的子任务
@@ -75,10 +75,10 @@ class GraphState(TypedDict, total=False):
 
 
 # ---------------------------------------------------------------------------
-# 通用 / 错误（15-api-sse-env.md §7.1）
+# 通用 / 错误（contracts.md §7.1）
 # ---------------------------------------------------------------------------
 class ErrorResponse(BaseModel):
-    """统一错误体：`{code, message, trace_id}`（§7.1 错误码；W3 的路由异常处理器统一返回它）。"""
+    """统一错误体：`{code, message, trace_id}`（contracts.md §7.1 错误码；S3 的路由异常处理器统一返回它）。"""
 
     code: str        # 错误码字符串，见 ErrorCode（4001/4002/.../5002）
     message: str     # 面向用户/开发者的可读说明（不含密钥、不落完整 prompt）
@@ -91,16 +91,16 @@ class HealthzResponse(BaseModel):
     status: str      # 整体状态（ok / degraded）
     qdrant: str      # 向量库状态（local / remote / 降级原因）
     sqlite: str      # 结构化库状态（可读 / 不可达）
-    model: str       # 当前模型配置摘要（deepseek-flash / deepseek-pro）
+    model: str       # 当前模型配置摘要（deepseek-flash / deepseek-v4-pro）
 
 
 # ---------------------------------------------------------------------------
-# 请求 / 响应（15-api-sse-env.md §7.1）
+# 请求 / 响应（contracts.md §7.1）
 # ---------------------------------------------------------------------------
 class ChatRequest(BaseModel):
     """`POST /api/chat` 请求体。"""
 
-    request_id: str = Field(min_length=1, max_length=128)   # 幂等键：同一 request_id 重放走缓存/409（11 §4.10）
+    request_id: str = Field(min_length=1, max_length=128)   # 幂等键：同一 request_id 重放走缓存/409（S2-infra.md §4.10）
     thread_id: str = Field(min_length=1, max_length=128)    # 会话 id（checkpointer + 短期记忆维度）
     user_id: str = Field(min_length=1, max_length=128)      # 用户 id（红线 9：数据隔离按它过滤）
     query: str = Field(min_length=1, max_length=4000)       # 用户输入；空串 4001，超长由 Input Guardrail 处理
@@ -112,7 +112,7 @@ class ChatResumeRequest(BaseModel):
     thread_id: str = Field(min_length=1, max_length=128)          # 被 interrupt 挂起的会话
     action_id: str = Field(min_length=1, max_length=128)          # interrupt 事件里下发的 action_id（approvals PK）
     decision: Decision                                            # approve / reject（其它值 4001）
-    idempotency_key: str = Field(min_length=1, max_length=128)    # 重复点击/重试同一 key 不重复推进状态机（11 §4.10）
+    idempotency_key: str = Field(min_length=1, max_length=128)    # 重复点击/重试同一 key 不重复推进状态机（S2-infra.md §4.10）
 
 
 class UploadForm(BaseModel):
@@ -130,7 +130,7 @@ class UploadResponse(BaseModel):
     doc_id: str              # 文档 id（documents.doc_id）
     version: int             # 版本号（同 doc_id 递增；旧版本 active=false）
     chunks: int              # 切分后的 chunk 数
-    skipped_duplicate: bool  # 内容指纹相同 → 幂等跳过（06-rag.md 离线步骤 5）
+    skipped_duplicate: bool  # 内容指纹相同 → 幂等跳过（S1-rag.md §4.4 离线步骤 5）
 
 
 class FeedbackRequest(BaseModel):
@@ -148,9 +148,9 @@ class FeedbackResponse(BaseModel):
 
 
 class MetricsSummaryResponse(BaseModel):
-    """`GET /api/metrics/summary` 响应：字段在 W2/W3 按 `10-observability.md` 指标表补齐。"""
+    """`GET /api/metrics/summary` 响应：字段在 S2/S3 按 `S2-infra.md §4.8` 指标表补齐。"""
 
-    # extra="allow"：指标字段尚未在 W0 定稿（W2/W3 按 10-observability 补齐），先允许动态字段，避免提前写死口径
+    # extra="allow"：指标字段尚未在 S0 定稿（S2/S3 按 S2-infra.md §4.8 补齐），先允许动态字段，避免提前写死口径
     model_config = ConfigDict(extra="allow")
 
 
@@ -168,12 +168,12 @@ class ThreadCreateResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# 轨迹 / 会话（15-api-sse-env.md §7.1）
+# 轨迹 / 会话（contracts.md §7.1）
 # ---------------------------------------------------------------------------
 class TraceEventRow(BaseModel):
-    """`trace_events` 表一行（13-data-model.md §5.1）；`GET /api/trace/{trace_id}` 的 events 元素。
+    """`trace_events` 表一行（contracts.md §5.1）；`GET /api/trace/{trace_id}` 的 events 元素。
 
-    `from_attributes=True`：W2 的 tracing 层可直接把 sqlite3.Row / ORM 对象转成该模型；
+    `from_attributes=True`：S2 的 tracing 层可直接把 sqlite3.Row / ORM 对象转成该模型；
     `extra="allow"`：后续新增埋点字段（如 payload_summary）不用改模型即可透出。
     """
 
@@ -184,7 +184,7 @@ class TraceEventRow(BaseModel):
     thread_id: str | None = None     # 所属会话
     node: str | None = None          # 节点名（如 financial_agent / router）
     event: str | None = None         # 事件类型（start / done / error ...）
-    model: str | None = None         # 使用的模型名（deepseek-flash / deepseek-pro）
+    model: str | None = None         # 使用的模型名（deepseek-flash / deepseek-v4-pro）
     latency_ms: int | None = None    # 节点耗时（毫秒）
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
@@ -201,7 +201,7 @@ class TraceResponse(BaseModel):
 
 
 class MessageRow(BaseModel):
-    """`messages` 表一行（13-data-model.md §5.1）；历史会话分页返回的消息模型。"""
+    """`messages` 表一行（contracts.md §5.1）；历史会话分页返回的消息模型。"""
 
     model_config = ConfigDict(extra="allow", from_attributes=True)
 
@@ -211,7 +211,7 @@ class MessageRow(BaseModel):
     role: str                        # user / assistant / system
     content: str
     tokens: int | None = None        # 该条消息 token 数（用于 avg_tokens 统计）
-    compressed: bool = False         # 是否已被短期摘要压缩（05 §4.2；原文保留审计）
+    compressed: bool = False         # 是否已被短期摘要压缩（S4-intent-memory-context.md §4.2；原文保留审计）
     created_at: str | None = None
 
 
@@ -225,7 +225,7 @@ class MessagesResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# SSE 事件（15-api-sse-env.md §7.2；`data: <JSON>\n\n`，统一带 `type`）
+# SSE 事件（contracts.md §7.2；`data: <JSON>\n\n`，统一带 `type`）
 # 事件顺序：state → trace* → (citation | interrupt | guardrail_blocked)* → token* → done | error
 # ---------------------------------------------------------------------------
 class Usage(BaseModel):
@@ -264,7 +264,7 @@ class SSECitationEvent(BaseModel):
     source: str                          # 来源文件名（如 600519_2026Q3_report.pdf）
     page: int | None = None              # 页码（PDF 类来源）
     section: str | None = None           # 章节标题
-    snippet: str | None = None           # 摘要片段（≤200 字，06 §4.4 在线步骤 7）
+    snippet: str | None = None           # 摘要片段（≤200 字，S1-rag.md §4.4 在线步骤 7）
     score: float | None = None           # Rerank 分数（阈值 ≥0.35 才保留）
 
 
@@ -304,15 +304,15 @@ class SSEDoneEvent(BaseModel):
 
 
 class SSEErrorEvent(BaseModel):
-    """异常结束事件：code 对齐 §7.1 错误码（4001/4002/.../5002）。"""
+    """异常结束事件：code 对齐 contracts.md §7.1 错误码（4001/4002/.../5002）。"""
 
     type: Literal["error"] = "error"
     code: str
     message: str
 
 
-# 判别联合：所有事件用 `type` 字段区分（前端 / W3 SSE 序列化 / 测试都用这个联合校验）。
-# 事件顺序约定（§7.2）：state → trace* → (citation | interrupt | guardrail_blocked)* → token* → done | error
+# 判别联合：所有事件用 `type` 字段区分（前端 / S3 SSE 序列化 / 测试都用这个联合校验）。
+# 事件顺序约定（contracts.md §7.2）：state → trace* → (citation | interrupt | guardrail_blocked)* → token* → done | error
 SSEEvent = Annotated[
     Union[
         SSEStateEvent,

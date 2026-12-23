@@ -1,8 +1,8 @@
-"""Rerank 精排（契约：design/docs/06-rag.md §4.4 在线步骤 5；15 §八 RERANK_*；红线 10 降级）。
+"""Rerank 精排（契约：design/docs/S1-rag.md §4.4 在线步骤 5；contracts.md §八 RERANK_*；红线 10 降级）。
 
 - `RERANK_MODE=api`：调 `RERANK_API_URL`（`RERANK_MODEL_NAME` + Bearer `RERANK_API_KEY`）；失败 → 本地启发式兜底（degraded=True）；
 - `RERANK_MODE=local`（Demo 默认）：本地启发式 `rerank_local`：**0.6 * 归一化 BM25 分 + 0.4 * 余弦分**；
-- 阈值：`score ≥ 0.35` 才保留（06 §4.4 在线步骤 5）；最终由 retriever 取 Top 3–5。
+- 阈值：`score ≥ 0.35` 才保留（S1-rag.md §4.4 在线步骤 5）；最终由 retriever 取 Top 3–5。
 
 为什么本地启发式用“绝对归一化”而不是候选集内 min-max：min-max 会让最高分永远等于 1.0，
 阈值 0.35 就失去意义（无关查询也能过阈）；绝对归一化下无关查询得分接近 0 → 才能 `rag_hit=false`（无依据兜底）。
@@ -16,13 +16,13 @@ from typing import Any, Sequence
 
 logger = logging.getLogger(__name__)
 
-# 06 §4.4 在线步骤 5：Rerank 分数阈值（不达标丢弃）
+# S1-rag.md §4.4 在线步骤 5：Rerank 分数阈值（不达标丢弃）
 RERANK_SCORE_THRESHOLD = 0.35
-# 06 §4.4 在线步骤 5：Rerank 后取 Top 3–5
+# S1-rag.md §4.4 在线步骤 5：Rerank 后取 Top 3–5
 RERANK_TOP_MIN = 3
 RERANK_TOP_MAX = 5
 
-# 本地启发式权重（06 §4.4 在线步骤 5：0.6*归一化 BM25 分 + 0.4*余弦分）
+# 本地启发式权重（S1-rag.md §4.4 在线步骤 5：0.6*归一化 BM25 分 + 0.4*余弦分）
 BM25_WEIGHT = 0.6
 VECTOR_WEIGHT = 0.4
 # BM25 绝对归一化的半饱和点：bm25_norm = s / (s + BM25_HALF)（单调递增，落在 [0,1)）
@@ -39,7 +39,7 @@ _RERANK_TEXT_LIMIT = 1000
 
 @dataclass
 class Candidate:
-    """RAG 候选（RRF 融合后、Rerank 前后共用；字段与 chunk 元数据对齐 13 §5.2 payload）。"""
+    """RAG 候选（RRF 融合后、Rerank 前后共用；字段与 chunk 元数据对齐 contracts.md §5.2 payload）。"""
 
     chunk_id: str
     doc_id: str
@@ -79,7 +79,7 @@ def normalize_bm25(score: float | None) -> float | None:
 
 
 def rerank_local(query: str, candidates: Sequence[Candidate]) -> list[Candidate]:
-    """本地启发式 Rerank：0.6 * 归一化 BM25 分 + 0.4 * 余弦分（06 §4.4 在线步骤 5）。
+    """本地启发式 Rerank：0.6 * 归一化 BM25 分 + 0.4 * 余弦分（S1-rag.md §4.4 在线步骤 5）。
 
     - 只有一路分数（例如 Qdrant 不可用时只剩 BM25）→ 直接用该路分数（不做 0.6 折损，保证降级时仍能召回）；
     - 结果写回 `candidate.rerank_score` 并按分数降序返回。
@@ -150,7 +150,7 @@ def rerank(
     model: str = "",
     timeout_s: float = RERANK_TIMEOUT_S,
 ) -> RerankOutcome:
-    """Rerank 调度：`api` 模式调云端（失败降级）；`local` 模式走本地启发式（06 §4.4 在线步骤 5）。
+    """Rerank 调度：`api` 模式调云端（失败降级）；`local` 模式走本地启发式（S1-rag.md §4.4 在线步骤 5）。
 
     返回 `RerankOutcome`：`candidates` 已按精排分降序；`degraded=True` 表示 API 不可达已降级本地（红线 10）。
     """

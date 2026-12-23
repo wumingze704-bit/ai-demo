@@ -1,7 +1,7 @@
-"""T2-01 验证：§1.4 节点路由表、DeepSeek 官方双模型、重试/超时/Pro→Flash 降级、并发信号量、token 计量与 trace。
+"""T2-01 验证：S2-infra.md §1.4 节点路由表、DeepSeek 官方双模型、重试/超时/Pro→Flash 降级、并发信号量、token 计量与 trace。
 
-对应 DoD（TASKS.md T2-01）：路由与 §1.4 一致；模型名来自 .env；失败自动降级并记录。
-契约：01-architecture.md §1.4、11-resilience-idempotency.md §4.9、15-api-sse-env.md §八、红线 1/8/10。
+对应 DoD（TASKS.md T2-01）：路由与 S2-infra.md §1.4 一致；模型名来自 .env；失败自动降级并记录。
+契约：S2-infra.md §1.4、S2-infra.md §4.9、contracts.md §八、红线 1/8/10。
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ class FakeSleep:
 
 
 def test_route_table_matches_architecture_1_4() -> None:
-    """路由表逐项对齐 01 §1.4：flash 快模型用于分类/改写/工具参数/舆情/Reflection；pro 仅 Chief 且失败切 flash。"""
+    """路由表逐项对齐 S2-infra.md §1.4：flash 快模型用于分类/改写/工具参数/舆情/Reflection；pro 仅 Chief 且失败切 flash。"""
     intent = route_for("intent")
     assert (intent.model_role, intent.temperature, intent.max_tokens, intent.timeout_s) == ("flash", 0.0, 512, 8.0)
     assert route_for("query_rewrite").temperature == 0.0
@@ -128,7 +128,7 @@ def test_complete_uses_env_model_names_endpoint_and_records_trace(tmp_path) -> N
     assert call["payload"]["model"] == FLASH
     assert call["payload"]["temperature"] == 0.0 and call["payload"]["max_tokens"] == 512
     assert call["payload"]["stream"] is False
-    assert call["timeout_s"] == pytest.approx(8.0)  # §1.4 节点超时 8s（小于 .env 的 30s 取 8）
+    assert call["timeout_s"] == pytest.approx(8.0)  # S2-infra.md §1.4 节点超时 8s（小于 .env 的 30s 取 8）
 
     # 红线 8：调用写 trace_events（node=purpose、model、tokens、retry）
     rows = tracing.fetch_trace_events("tr-1", db_path=db_path)
@@ -143,7 +143,7 @@ def test_complete_uses_env_model_names_endpoint_and_records_trace(tmp_path) -> N
 
 
 def test_overrides_temperature_max_tokens_and_response_format() -> None:
-    """调用方可覆盖 temperature / max_tokens / response_format（W3 的 JSON 分类输出需要）。"""
+    """调用方可覆盖 temperature / max_tokens / response_format（S3 的 JSON 分类输出需要）。"""
     transport = FakeTransport([_ok_response('{"intent":"metric_lookup"}')])
     router = LLMRouter(_settings(), transport=transport, sleep=FakeSleep())
     asyncio.run(
@@ -161,7 +161,7 @@ def test_overrides_temperature_max_tokens_and_response_format() -> None:
 
 
 def test_retries_with_exponential_backoff(tmp_path) -> None:
-    """§1.4 / 11 §4.9：失败按指数退避重试 ≤2 次（base=0.5 → 0.5s、1.0s），成功返回并按 retries 计量。"""
+    """S2-infra.md §1.4 / S2-infra.md §4.9：失败按指数退避重试 ≤2 次（base=0.5 → 0.5s、1.0s），成功返回并按 retries 计量。"""
     db_path = tmp_path / "llm_retry.sqlite"
     sqlite_db.init_schema(db_path)
     sleeper = FakeSleep()
@@ -188,7 +188,7 @@ def test_retries_with_exponential_backoff(tmp_path) -> None:
 
 
 def test_pro_falls_back_to_flash_when_pro_fails(tmp_path) -> None:
-    """红线 10 / 01 §1.4：pro 耗尽重试 → 切 flash 重试 1 次；成功则 fallback_used=True、degraded=True。"""
+    """红线 10 / S2-infra.md §1.4：pro 耗尽重试 → 切 flash 重试 1 次；成功则 fallback_used=True、degraded=True。"""
     db_path = tmp_path / "llm_fallback.sqlite"
     sqlite_db.init_schema(db_path)
     # pro：3 次全失败（首次 + 2 次重试）；flash：第 1 次失败、第 2 次成功（重试 1 次）
@@ -235,7 +235,7 @@ def test_all_failures_return_degraded_without_exception(tmp_path) -> None:
 
 
 def test_timeout_triggers_retry_and_degrades() -> None:
-    """§1.4 超时：单次调用超过 timeout_s 被取消并触发重试；重试耗尽返回 degraded。"""
+    """S2-infra.md §1.4 超时：单次调用超过 timeout_s 被取消并触发重试；重试耗尽返回 degraded。"""
     async def slow(payload: dict) -> dict:
         await asyncio.sleep(0.2)
         return _ok_response()
@@ -261,7 +261,7 @@ def test_placeholder_config_degrades_without_transport_call() -> None:
 
 
 def test_concurrency_semaphore_limits_inflight() -> None:
-    """11 §4.9：`asyncio.Semaphore` 限制同时进行的 LLM 请求数（默认 8；此处注入 2 验证）。"""
+    """S2-infra.md §4.9：`asyncio.Semaphore` 限制同时进行的 LLM 请求数（默认 8；此处注入 2 验证）。"""
     async def delayed(payload: dict) -> dict:
         await asyncio.sleep(0.02)
         return _ok_response()

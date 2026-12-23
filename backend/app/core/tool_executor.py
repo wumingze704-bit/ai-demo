@@ -1,6 +1,6 @@
-"""安全工具执行器（契约：design/docs/07-tools.md §4.5 执行链、16-redlines.md 红线 5、13-data-model.md §5.1 `tool_calls`）。
+"""安全工具执行器（契约：design/docs/S2-infra.md §4.5 执行链、contracts.md 红线 5、contracts.md §5.1 `tool_calls`）。
 
-`SafeToolExecutor.execute` 执行链（按 07 §4.5 顺序）：
+`SafeToolExecutor.execute` 执行链（按 S2-infra.md §4.5 顺序）：
 1. `allowed_tools[intent]` 白名单校验（越权 → `tool_denied`，status=`denied`）；
 2. JSON Schema / Pydantic 参数校验（失败 → 通过 `args_retry_fn` 把错误回给模型重生成 **最多 1 次**）；
 3. 单轮预算：全局 `max_calls_per_turn=5` + 单工具上限（超限熔断 → `tool_budget_exceeded`，status=`budget_exceeded`）；
@@ -8,7 +8,7 @@
 5. 缓存 / 幂等：`cache_ttl>0` 的工具命中缓存时 `source="缓存"`（sentiment 60s / query_financial_db 10min / RAG 5min）；
 6. 统一结果封装 `{ok, data, source, confidence, latency_ms, error}`（`ToolResult.to_dict()`）；
 7. **全量留痕**：每次调用（成功 / 拒绝 / schema 错 / 超时 / 熔断）都写 `tool_calls`（trace_id、tool、
-   args_hash、status、latency_ms、error）——只落参数 hash，不落原始入参（12 §4.11）。
+   args_hash、status、latency_ms、error）——只落参数 hash，不落原始入参（S2-infra.md §4.11）。
 
 降级 / 容错（红线 10）：`tool_calls` 写库失败只告警；handler 网络 / 依赖异常统一转成 `ok=False` 结果，不向图抛异常。
 """
@@ -45,7 +45,7 @@ from app.tools.registry import (
 
 logger = logging.getLogger(__name__)
 
-# 07 §4.5 / 红线 5：参数校验失败重试 ≤1 次；超时重试 1 次（指数退避）
+# S2-infra.md §4.5 / 红线 5：参数校验失败重试 ≤1 次；超时重试 1 次（指数退避）
 MAX_SCHEMA_RETRIES = 1
 TIMEOUT_RETRIES = 1
 DEFAULT_BACKOFF_BASE_S = 0.25
@@ -60,7 +60,7 @@ STATUS_ERROR = "error"
 
 
 def hash_args(args: Any) -> str:
-    """参数摘要（sha1 hex）：`tool_calls.args_hash` 只落摘要不落原文（12 §4.11 脱敏）。"""
+    """参数摘要（sha1 hex）：`tool_calls.args_hash` 只落摘要不落原文（S2-infra.md §4.11 脱敏）。"""
     try:
         canonical = json.dumps(args, ensure_ascii=False, sort_keys=True, default=str)
     except (TypeError, ValueError):
@@ -89,7 +89,7 @@ class ToolResult:
     degraded: bool = False         # 红线 10：是否走了降级路径
 
     def to_dict(self) -> dict[str, Any]:
-        """Agent observation 使用的统一结构（07 §4.5 步骤 6，字段逐字对齐）。"""
+        """Agent observation 使用的统一结构（S2-infra.md §4.5 步骤 6，字段逐字对齐）。"""
         return {
             "ok": self.ok,
             "data": self.data,
@@ -131,7 +131,7 @@ class ToolResult:
 class ToolBudget:
     """单轮工具调用预算：全局 `max_calls`（默认 5）+ 单工具上限（`tool_spec.max_calls_per_turn`）。
 
-    W3 每轮对话构造一次 `ToolBudget` 传给同一轮的多次 `execute`，超限即熔断（红线 5）；
+    S3 每轮对话构造一次 `ToolBudget` 传给同一轮的多次 `execute`，超限即熔断（红线 5）；
     不传时 Executor 为单次调用新建预算（只能约束单工具上限）。
     """
 
@@ -190,13 +190,13 @@ class SafeToolExecutor:
         self.tracer = tracer
         self.timeout_s = timeout_s
         self.max_tool_calls = max(1, int(max_tool_calls))
-        self.schema_retries = max(0, int(schema_retries))   # 07 §4.5：最多 1 次
-        self.timeout_retries = max(0, int(timeout_retries))  # 07 §4.5：超时重试 1 次
+        self.schema_retries = max(0, int(schema_retries))   # S2-infra.md §4.5：最多 1 次
+        self.timeout_retries = max(0, int(timeout_retries))  # S2-infra.md §4.5：超时重试 1 次
         self.backoff_base_s = max(0.0, float(backoff_base_s))
         self._sleep = sleep or asyncio.sleep
 
     def new_turn_budget(self) -> ToolBudget:
-        """新建一轮预算（W3 每轮对话调用一次，传给该轮所有 `execute` —— 单轮 ≤5 次熔断）。"""
+        """新建一轮预算（S3 每轮对话调用一次，传给该轮所有 `execute` —— 单轮 ≤5 次熔断）。"""
         return ToolBudget(max_calls=self.max_tool_calls)
 
     def close(self) -> None:
@@ -295,10 +295,10 @@ class SafeToolExecutor:
         budget: ToolBudget | None = None,
         args_retry_fn: Callable[[str, Any, str], Any] | None = None,
     ) -> ToolResult:
-        """执行一次工具调用（07 §4.5 执行链 1–6 + 留痕）。
+        """执行一次工具调用（S2-infra.md §4.5 执行链 1–6 + 留痕）。
 
         - `intent`：当前意图（白名单 `allowed_tools[intent]` 校验，红线 5）；
-        - `budget`：单轮预算（不传则新建；W3 一轮内请传同一个 `ToolBudget`）；
+        - `budget`：单轮预算（不传则新建；S3 一轮内请传同一个 `ToolBudget`）；
         - `args_retry_fn(tool, bad_args, error)`：schema 校验失败时把错误回给模型重生成参数（最多 1 次，
           可返回 dict 或 None；支持 async）；未提供则直接返回 `schema_error`。
         """
@@ -327,7 +327,7 @@ class SafeToolExecutor:
                     "done" if result.ok else "error",
                     latency_ms=result.latency_ms,
                     error=result.error,
-                    # 只记摘要元数据，不落原始入参（12 §4.11）
+                    # 只记摘要元数据，不落原始入参（S2-infra.md §4.11）
                     payload={
                         "tool": tool_name,
                         "status": result.status,
@@ -346,7 +346,7 @@ class SafeToolExecutor:
             return finish(
                 ToolResult(ok=False, error=f"tool_denied: 未知工具 {tool_name}", status=STATUS_DENIED)
             )
-        # 1) `allowed_tools[intent]` 白名单（07 §4.5 步骤 1）
+        # 1) `allowed_tools[intent]` 白名单（S2-infra.md §4.5 步骤 1）
         if not self.registry.is_allowed(tool_name, intent):
             return finish(
                 ToolResult(
@@ -355,7 +355,7 @@ class SafeToolExecutor:
                     status=STATUS_DENIED,
                 )
             )
-        # 2) 单轮调用计数 / 熔断（07 §4.5 步骤 3：全局 5 次 + 单工具上限）
+        # 2) 单轮调用计数 / 熔断（S2-infra.md §4.5 步骤 3：全局 5 次 + 单工具上限）
         if not active_budget.consume(tool_name, registered.spec.max_calls_per_turn):
             return finish(
                 ToolResult(
@@ -367,7 +367,7 @@ class SafeToolExecutor:
                     status=STATUS_BUDGET_EXCEEDED,
                 )
             )
-        # 3) Pydantic / JSON Schema 校验（07 §4.5 步骤 2：失败把错误回给模型重生成最多 1 次）
+        # 3) Pydantic / JSON Schema 校验（S2-infra.md §4.5 步骤 2：失败把错误回给模型重生成最多 1 次）
         validated, schema_error = self._validate_args(registered, args)
         if validated is None:
             last_error = schema_error or "参数校验失败"
@@ -395,7 +395,7 @@ class SafeToolExecutor:
                 )
 
 
-        # 4) 缓存检查（07 §4.5 步骤 5：fetch_market_sentiment 60s / query_financial_db 10min 等）
+        # 4) 缓存检查（S2-infra.md §4.5 步骤 5：fetch_market_sentiment 60s / query_financial_db 10min 等）
         cache_key: str | None = None
         if registered.spec.cache_ttl > 0:
             cache_key = make_cache_key("tool", tool_name, args_hash)
@@ -423,7 +423,7 @@ class SafeToolExecutor:
             except asyncio.TimeoutError:
                 last_error = f"tool_timeout: 工具 {tool_name} 执行超过 {timeout_s:g}s"
                 last_status = STATUS_TIMEOUT
-                # 超时才重试（07 §4.5 步骤 4）；继续下一轮 attempt
+                # 超时才重试（S2-infra.md §4.5 步骤 4）；继续下一轮 attempt
             except ToolExecutionError as exc:
                 # 业务错误（如除零）：不重试，直接返回 error（错误信息脱敏 + 截断）
                 last_error = f"tool_error: {redact_text(str(exc))[:300]}"
@@ -462,7 +462,7 @@ class SafeToolExecutor:
                 )
             )
 
-        # 6) 统一结果封装（07 §4.5 步骤 6：{ok, data, source, confidence, latency_ms, error}）
+        # 6) 统一结果封装（S2-infra.md §4.5 步骤 6：{ok, data, source, confidence, latency_ms, error}）
         degraded = bool(payload.degraded)
         source = "降级" if degraded else (payload.source or registered.spec.source)
         result = ToolResult(
@@ -488,7 +488,7 @@ def build_default_executor(
     cache: Cache | None = None,
     tracer: Tracer | None = None,
 ) -> SafeToolExecutor:
-    """便捷构造：内置 5 工具注册表 + 默认上下文（W3 / 测试使用；需在结束后 `close()`）。"""
+    """便捷构造：内置 5 工具注册表 + 默认上下文（S3 / 测试使用；需在结束后 `close()`）。"""
     context = ToolContext(db_path=db_path)
     return SafeToolExecutor(registry=build_default_registry(), context=context, cache=cache, tracer=tracer)
 

@@ -1,8 +1,8 @@
-"""应用配置（契约：design/docs/15-api-sse-env.md §八；红线 1 敏感信息零硬编码）。
+"""应用配置（契约：design/docs/contracts.md §八；红线 1 敏感信息零硬编码）。
 
 规则：
 - 所有 Key/URL 只从 `backend/.env` 或环境变量读取，代码里不写任何真实值；
-  环境变量名与 §八 逐项一致（不新增 / 不改名）。
+  环境变量名与 contracts.md §八 逐项一致（不新增 / 不改名）。
 - 密钥字段统一用 `SecretStr`：`repr` / `str` / 日志都不会打印明文；
   需要明文时显式调用 `.get_secret_value()`，且任何地方不得打印 / 落盘。
 - 缺失必填项（或仍是占位符 `<set-me>` 等）时抛出 `SettingsError`，
@@ -59,14 +59,14 @@ def is_placeholder(value: str | None) -> bool:
 
 def _resolve_path(value: str) -> Path:
     """相对路径按 `backend/` 解析（与运行目录无关）。"""
-    # 约定（15-api-sse-env.md §八）：SQLITE_PATH=./data/seed.sqlite、QDRANT_PATH=./data/qdrant
+    # 约定（contracts.md §八）：SQLITE_PATH=./data/seed.sqlite、QDRANT_PATH=./data/qdrant
     # 都是相对 backend/ 的路径；绝对路径与 ~ 展开保持原样。
     path = Path(value).expanduser()
     return path if path.is_absolute() else (BACKEND_DIR / path)
 
 
 class Settings(BaseSettings):
-    """与 `backend/.env.example`（§八）逐项对应的配置项。"""
+    """与 `backend/.env.example`（contracts.md §八）逐项对应的配置项。"""
 
     model_config = SettingsConfigDict(
         # 进程环境变量优先级高于 .env（pydantic-settings 默认行为），方便容器/测试覆盖
@@ -79,48 +79,48 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # --- 模型（DeepSeek 官方 API：deepseek-flash / deepseek-pro；不用 OpenAI 兼容/百炼） ---
+    # --- 模型（DeepSeek 官方 API：deepseek-flash / deepseek-v4-pro；不用 OpenAI 兼容/百炼） ---
     # 红线 1：Key 只从环境变量来，且用 SecretStr 包住（repr / log 不露明文）
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_api_base_url: str = ""
-    # 01-architecture.md §1.4：两个模型按节点路由；失败时 pro → flash 降级（红线 10）
+    # S2-infra.md §1.4：两个模型按节点路由；失败时 pro → flash 降级（红线 10）
     deepseek_flash_model: str = "deepseek-flash"
-    deepseek_pro_model: str = "deepseek-pro"
+    deepseek_pro_model: str = "deepseek-v4-pro"
     llm_timeout_s: int = Field(default=30, ge=1)          # 单次调用超时（秒）
-    llm_max_retries: int = Field(default=2, ge=0, le=5)   # 指数退避重试上限（01 §1.4：最多 2 次）
+    llm_max_retries: int = Field(default=2, ge=0, le=5)   # 指数退避重试上限（S2-infra.md §1.4：最多 2 次）
 
     # --- Embedding / Rerank ---
     embedding_api_url: str = ""
     embedding_api_key: SecretStr = SecretStr("")
     embedding_model_name: str = "bge-m3"
-    # 向量维度必须与 Qdrant `financial_docs` 集合维度一致（13-data-model.md §5.2）
+    # 向量维度必须与 Qdrant `financial_docs` 集合维度一致（contracts.md §5.2）
     embedding_dim: int = Field(default=1024, ge=1)
-    # api=调云端 Rerank；local=本地启发式兜底（06-rag.md §4.4 在线步骤 5、红线 10）
+    # api=调云端 Rerank；local=本地启发式兜底（S1-rag.md §4.4 在线步骤 5、红线 10）
     rerank_mode: Literal["api", "local"] = "local"
     rerank_api_url: str = ""
     rerank_api_key: SecretStr = SecretStr("")
     rerank_model_name: str = ""
 
     # --- 向量库 ---
-    # Demo 默认 local 目录模式（01-architecture.md §1.3）；remote 才需要 QDRANT_URL/KEY
+    # Demo 默认 local 目录模式（S1-rag.md §1.3）；remote 才需要 QDRANT_URL/KEY
     qdrant_mode: Literal["local", "remote"] = "local"
     qdrant_url: str = ""
     qdrant_api_key: SecretStr = SecretStr("")
     qdrant_path: str = "./data/qdrant"
-    # 01-architecture.md §1.3：远程超时 5s；不可达时自动降级为本地 BM25 + SQLite
+    # S1-rag.md §1.3：远程超时 5s；不可达时自动降级为本地 BM25 + SQLite
     qdrant_timeout_s: int = Field(default=5, ge=1)
 
     # --- 存储/缓存（可选 Redis；不填用内存） ---
     sqlite_path: str = "./data/seed.sqlite"   # 相对 backend/ 解析（见 sqlite_file 属性）
-    redis_url: SecretStr = SecretStr("")       # 为空则限流/缓存走内存实现（11 §4.9；可能含密码，故 SecretStr）
+    redis_url: SecretStr = SecretStr("")       # 为空则限流/缓存走内存实现（S2-infra.md §4.9；可能含密码，故 SecretStr）
 
-    # --- 限额/开关（11-resilience-idempotency.md §4.9、09-streaming-compliance.md） ---
+    # --- 限额/开关（S2-infra.md §4.9、S2-infra.md §4.7） ---
     rate_limit_per_user_per_min: int = Field(default=20, ge=1)   # 每用户 20 次/分钟
     rate_limit_global_per_min: int = Field(default=120, ge=1)    # 全局 120 次/分钟
     max_tool_calls_per_turn: int = Field(default=5, ge=1)        # 红线 5：单轮工具调用上限 5 次熔断
-    max_context_tokens: int = Field(default=6000, ge=1)          # 上下文 token 预算（05 §4.3）
+    max_context_tokens: int = Field(default=6000, ge=1)          # 上下文 token 预算（S4-intent-memory-context.md §4.3）
     buffer_chars: int = Field(default=12, ge=1)                  # 红线 7：流式缓冲攒批 10–20 字，默认 12
-    evidence_compress: int = Field(default=1, ge=0, le=1)        # 1=开启证据压缩（06 §4.4 在线步骤 8）
+    evidence_compress: int = Field(default=1, ge=0, le=1)        # 1=开启证据压缩（S1-rag.md §4.4 在线步骤 8）
     enable_eval_log: int = Field(default=1, ge=0, le=1)          # 1=记录评测/运行日志（eval_results）
 
     @field_validator("qdrant_mode", "rerank_mode", mode="before")
@@ -138,7 +138,7 @@ class Settings(BaseSettings):
     # ---- 派生路径（相对路径按 backend/ 解析） ----
     @property
     def sqlite_file(self) -> Path:
-        """`SQLITE_PATH` 解析后的绝对路径（W1 的 sqlite3 只读连接直接用它）。"""
+        """`SQLITE_PATH` 解析后的绝对路径（S1 的 sqlite3 只读连接直接用它）。"""
         return _resolve_path(self.sqlite_path)
 
     @property

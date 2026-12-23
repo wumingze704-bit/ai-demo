@@ -1,6 +1,6 @@
-"""幂等与状态机（契约：design/docs/11-resilience-idempotency.md §4.10、13-data-model.md §5.1、15-api-sse-env.md §7.1）。
+"""幂等与状态机（契约：design/docs/S2-infra.md §4.10、contracts.md §5.1、contracts.md §7.1）。
 
-三块职责（W2 T2-07）：
+三块职责（S2 T2-07）：
 1. **`POST /api/chat` 幂等**（`idempotency` 表，TTL 10 分钟）：
    - 同 `request_id` + 状态 `running` → 409 语义（`action="conflict"`，错误码 4003）；
    - 状态 `done` → 直接重放缓存结果（`action="replay"`，`replayed=True`）；
@@ -10,8 +10,8 @@
    - `pending → approved → resumed` 或 `pending → rejected → ended`；`pending` 超过 30 分钟 → `expired`；
    - `UPDATE approvals SET status=? WHERE action_id=? AND status='pending'`（PK 乐观锁）保证
      **重复 resume 不重复推进 LangGraph 状态**；重复请求返回 `action="duplicate"`、`should_advance=False`；
-   - `idempotency_key` 由请求 schema 保证非空（W3），真正的防重锚点是 `action_id` 的乐观锁 + 状态检查；
-3. **入库幂等辅助**：读取 `ingest_tasks` 按 `task_id` 判断是否已处理（内容指纹去重已在 W1 `rag/ingest.py` 落地）。
+   - `idempotency_key` 由请求 schema 保证非空（S3），真正的防重锚点是 `action_id` 的乐观锁 + 状态检查；
+3. **入库幂等辅助**：读取 `ingest_tasks` 按 `task_id` 判断是否已处理（内容指纹去重已在 S1 `rag/ingest.py` 落地）。
 
 并发 / 错误：状态迁移用 `BEGIN IMMEDIATE` 事务保证检查-更新原子；时间统一 UTC ISO8601；`clock` 可注入便于测试过期。
 """
@@ -31,10 +31,10 @@ from app.db import sqlite_db
 
 logger = logging.getLogger(__name__)
 
-# 11 §4.10：chat 幂等 TTL 10 分钟；HITL 审批 TTL 30 分钟
+# S2-infra.md §4.10：chat 幂等 TTL 10 分钟；HITL 审批 TTL 30 分钟
 CHAT_TTL_S = 600
 APPROVAL_TTL_S = 1800
-# 15 §7.1 错误码：4003 幂等冲突；4004 资源不存在 / 无权访问
+# contracts.md §7.1 错误码：4003 幂等冲突；4004 资源不存在 / 无权访问
 ERROR_CODE_CONFLICT = "4003"
 ERROR_CODE_NOT_FOUND = "4004"
 
@@ -43,7 +43,7 @@ CHAT_RUNNING = "running"
 CHAT_DONE = "done"
 CHAT_FAILED = "failed"
 
-# approvals.status（11 §4.10 流转：pending → approved → resumed / pending → rejected → ended；expired）
+# approvals.status（S2-infra.md §4.10 流转：pending → approved → resumed / pending → rejected → ended；expired）
 APPROVAL_PENDING = "pending"
 APPROVAL_APPROVED = "approved"
 APPROVAL_REJECTED = "rejected"
@@ -73,7 +73,7 @@ def _parse_iso(value: str | None) -> datetime | None:
 
 
 def _sanitize_payload(value: Any) -> Any:
-    """审批 payload 入库前脱敏：密钥类键值置 `***`（红线 1 / 12 §4.11）。"""
+    """审批 payload 入库前脱敏：密钥类键值置 `***`（红线 1 / S2-infra.md §4.11）。"""
     if isinstance(value, dict):
         cleaned: dict[Any, Any] = {}
         for key, item in value.items():
@@ -89,7 +89,7 @@ def _sanitize_payload(value: Any) -> Any:
 
 @dataclass(frozen=True)
 class ChatIdempotencyRecord:
-    """`idempotency` 表一行（13 §5.1）。"""
+    """`idempotency` 表一行（contracts.md §5.1）。"""
 
     request_id: str
     user_id: str
@@ -115,7 +115,7 @@ class ChatIdempotencyRecord:
 
 @dataclass(frozen=True)
 class ChatIdempotencyDecision:
-    """chat 幂等判定结果（W3 路由按 action 决定 409 / 重放 / 放行 / 4004）。"""
+    """chat 幂等判定结果（S3 路由按 action 决定 409 / 重放 / 放行 / 4004）。"""
 
     action: Literal["proceed", "conflict", "replay", "forbidden"]
     record: ChatIdempotencyRecord | None = None
@@ -125,7 +125,7 @@ class ChatIdempotencyDecision:
 
 @dataclass(frozen=True)
 class ApprovalRecord:
-    """`approvals` 表一行（13 §5.1；`payload` 已解析为 dict / None）。"""
+    """`approvals` 表一行（contracts.md §5.1；`payload` 已解析为 dict / None）。"""
 
     action_id: str
     trace_id: str
@@ -169,12 +169,12 @@ class ResumeDecision:
 
 
 def new_action_id() -> str:
-    """生成 `action_id`（`act_` + 12 位 hex，与 15 §7.2 示例 `act_...` 风格一致）。"""
+    """生成 `action_id`（`act_` + 12 位 hex，与 contracts.md §7.2 示例 `act_...` 风格一致）。"""
     return "act_" + uuid4().hex[:12]
 
 
 class ChatIdempotencyStore:
-    """`idempotency` 表读写（11 §4.10：同 request_id 防重 / 409 / 重放；TTL 10 分钟）。"""
+    """`idempotency` 表读写（S2-infra.md §4.10：同 request_id 防重 / 409 / 重放；TTL 10 分钟）。"""
 
     def __init__(
         self,
@@ -252,13 +252,13 @@ class ChatIdempotencyStore:
                             action="conflict", record=record, error_code=ERROR_CODE_CONFLICT
                         )
                     if record.status == CHAT_RUNNING:
-                        # 11 §4.10：running → 409（不重复执行）
+                        # S2-infra.md §4.10：running → 409（不重复执行）
                         conn.rollback()
                         return ChatIdempotencyDecision(
                             action="conflict", record=record, error_code=ERROR_CODE_CONFLICT
                         )
                     if record.status == CHAT_DONE:
-                        # 11 §4.10：done → 直接重放缓存结果（SSE replayed=true）
+                        # S2-infra.md §4.10：done → 直接重放缓存结果（SSE replayed=true）
                         conn.rollback()
                         return ChatIdempotencyDecision(
                             action="replay", record=record, replayed=True
@@ -337,7 +337,7 @@ class ChatIdempotencyStore:
 
 
 class ApprovalStore:
-    """`approvals` 表读写（11 §4.10：HITL interrupt → pending；resume 用 PK 乐观锁防重复推进）。
+    """`approvals` 表读写（S2-infra.md §4.10：HITL interrupt → pending；resume 用 PK 乐观锁防重复推进）。
 
     状态流转：`pending → approved → resumed` ｜ `pending → rejected → ended` ｜ `pending → expired`（TTL 30 分钟）。
     """
@@ -378,7 +378,7 @@ class ApprovalStore:
         """interrupt 时创建 pending 审批记录（`action_id` 缺省自动生成 `act_...`）。"""
         aid = action_id or new_action_id()
         created_at = self._now().isoformat()
-        # payload 先脱敏再落库（不含密钥；12 §4.11）
+        # payload 先脱敏再落库（不含密钥；S2-infra.md §4.11）
         payload_json = (
             json.dumps(_sanitize_payload(payload), ensure_ascii=False, sort_keys=True)
             if payload is not None
@@ -405,7 +405,7 @@ class ApprovalStore:
             conn.close()
 
     def get(self, action_id: str) -> ApprovalRecord | None:
-        """按 action_id 查审批记录；pending 超时自动置为 `expired`（11 §4.10 自动结束）。"""
+        """按 action_id 查审批记录；pending 超时自动置为 `expired`（S2-infra.md §4.10 自动结束）。"""
         conn = sqlite_db.connect_write(self.db_path)
         try:
             row = conn.execute(
@@ -441,11 +441,11 @@ class ApprovalStore:
         - `decision`：`approve` / `reject`（其它值抛 `ValueError`，路由层映射 4001）；
         - `thread_id` 给定则校验归属（红线 9：不匹配 → `forbidden` 4004）；
         - 用 `UPDATE ... WHERE action_id=? AND status='pending'` 的 PK 乐观锁抢占；
-          抢到 → `applied`（approve 时 `should_advance=True`，由 W3 恢复 LangGraph 后调 `mark_resumed`）；
+          抢到 → `applied`（approve 时 `should_advance=True`，由 S3 恢复 LangGraph 后调 `mark_resumed`）；
           没抢到 → `duplicate`（同决策重复点击）或 `conflict`（相反决策 4003）；
         - 超过 30 分钟的 pending → 自动置 `expired` 并返回 `expired`（4004）；
-        - `idempotency_key`：按 15 §7.1 由请求必带；真正的防重锚点是 `action_id` 的乐观锁与状态检查，
-          因此这里不额外落库该 key（表结构 13 §5.1 无此列），仅保留签名供 W3 透传 / 打日志。
+        - `idempotency_key`：按 contracts.md §7.1 由请求必带；真正的防重锚点是 `action_id` 的乐观锁与状态检查，
+          因此这里不额外落库该 key（表结构 contracts.md §5.1 无此列），仅保留签名供 S3 透传 / 打日志。
         """
         if decision not in ("approve", "reject"):
             raise ValueError(f"非法 decision：{decision!r}（只允许 approve / reject）")
@@ -470,7 +470,7 @@ class ApprovalStore:
                 return ResumeDecision(
                     action="forbidden", record=record, error_code=ERROR_CODE_NOT_FOUND
                 )
-            # 11 §4.10：pending 超过 30 分钟 → expired（自动结束，不再允许恢复）
+            # S2-infra.md §4.10：pending 超过 30 分钟 → expired（自动结束，不再允许恢复）
             if record.status == APPROVAL_PENDING and self._is_stale(record, now):
                 conn.execute(
                     "UPDATE approvals SET status = ? WHERE action_id = ? AND status = ?",
@@ -483,7 +483,7 @@ class ApprovalStore:
                     error_code=ERROR_CODE_NOT_FOUND,
                     status=APPROVAL_EXPIRED,
                 )
-            # 11 §4.10 乐观锁：只有 pending 能被改为 approved/rejected
+            # S2-infra.md §4.10 乐观锁：只有 pending 能被改为 approved/rejected
             cursor = conn.execute(
                 "UPDATE approvals SET status = ?, decided_at = ? WHERE action_id = ? AND status = ?",
                 (target_status, now_iso, action_id, APPROVAL_PENDING),
@@ -494,7 +494,7 @@ class ApprovalStore:
                 return ResumeDecision(
                     action="applied",
                     record=updated,
-                    # 只有 approve 才需要 W3 恢复 LangGraph；reject → 走 ended（不推进）
+                    # 只有 approve 才需要 S3 恢复 LangGraph；reject → 走 ended（不推进）
                     should_advance=(decision == "approve"),
                     status=target_status,
                 )
@@ -530,7 +530,7 @@ class ApprovalStore:
 
 
     def mark_resumed(self, action_id: str) -> bool:
-        """`approved → resumed`（W3 成功恢复 LangGraph 后调用；仅 approved 可迁移）。"""
+        """`approved → resumed`（S3 成功恢复 LangGraph 后调用；仅 approved 可迁移）。"""
         conn = sqlite_db.connect_write(self.db_path)
         try:
             with conn:
@@ -582,7 +582,7 @@ class ApprovalStore:
 
 
 # ---------------------------------------------------------------------------
-# 入库幂等辅助（11 §4.10：task_id 幂等；W1 ingest 已实现跳过逻辑，这里提供查询 / 复用入口）
+# 入库幂等辅助（S2-infra.md §4.10：task_id 幂等；S1 ingest 已实现跳过逻辑，这里提供查询 / 复用入口）
 # ---------------------------------------------------------------------------
 def ingest_task_record(task_id: str, *, db_path: Path | str | None = None) -> dict[str, Any] | None:
     """按 task_id 查 `ingest_tasks`（已存在 → 重复入库应返回 `skipped_duplicate`）。"""
@@ -604,7 +604,7 @@ def is_duplicate_ingest(task_id: str, *, db_path: Path | str | None = None) -> b
 
 
 def compute_ingest_task_id(content: bytes, stock_code: str, report_period: str) -> str:
-    """复用 W1 的 task_id 口径：`sha1(sha1(file_content) + stock_code + report_period)`（11 §4.10）。"""
+    """复用 S1 的 task_id 口径：`sha1(sha1(file_content) + stock_code + report_period)`（S2-infra.md §4.10）。"""
     from app.rag.ingest import compute_task_id
 
     return compute_task_id(content, stock_code, report_period)

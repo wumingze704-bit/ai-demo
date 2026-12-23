@@ -1,9 +1,9 @@
-"""离线入库流水线（契约：06-rag.md §4.4 离线步骤 3–7；11-resilience-idempotency.md §4.10；13 §5.1/§5.2）。
+"""离线入库流水线（契约：S1-rag.md §4.4 离线步骤 3–7；S2-infra.md §4.10；contracts.md §5.1/§5.2）。
 
 一条文档的入库流程（`ingest_file`）：
 1. 解析 → 语义切分（`parser.parse_file` → `chunker.chunk_document`）；
-2. 元数据：`doc_id = sha1(file_name)`；`version` 同 doc_id 递增（06 §4.4 离线步骤 5）；
-3. 幂等：`task_id = sha1(file_content) + stock_code + report_period`（11 §4.10）——同 task_id 重复上传直接
+2. 元数据：`doc_id = sha1(file_name)`；`version` 同 doc_id 递增（S1-rag.md §4.4 离线步骤 5）；
+3. 幂等：`task_id = sha1(file_content) + stock_code + report_period`（S2-infra.md §4.10）——同 task_id 重复上传直接
    `skipped_duplicate`；同 doc_id 文件内容指纹未变也跳过；
 4. Embedding（`rag.embedding`，失败走本地哈希兜底并 degraded）；
 5. 写 Qdrant `financial_docs`（payload 全字段 + active=true；新版本先把旧版本 `active=false`）；
@@ -51,7 +51,7 @@ _SQL_INSERT_TASK = (
 
 @dataclass
 class IngestResult:
-    """一次入库的结果（对应 15 §7.1 `POST /api/upload` 响应字段 + 审计信息）。"""
+    """一次入库的结果（对应 contracts.md §7.1 `POST /api/upload` 响应字段 + 审计信息）。"""
 
     task_id: str
     doc_id: str
@@ -67,10 +67,10 @@ class IngestResult:
 
 
 # ---------------------------------------------------------------------------
-# 标识与指纹（06 §4.4 离线步骤 5；11 §4.10 入库任务幂等）
+# 标识与指纹（S1-rag.md §4.4 离线步骤 5；S2-infra.md §4.10 入库任务幂等）
 # ---------------------------------------------------------------------------
 def compute_doc_id(file_name: str) -> str:
-    """`doc_id = sha1(file_name)`（06 §4.4 离线步骤 5）。"""
+    """`doc_id = sha1(file_name)`（S1-rag.md §4.4 离线步骤 5）。"""
     return hashlib.sha1(file_name.encode("utf-8")).hexdigest()
 
 
@@ -80,7 +80,7 @@ def compute_file_hash(content: bytes) -> str:
 
 
 def compute_task_id(content: bytes, stock_code: str, report_period: str) -> str:
-    """`task_id = sha1(file_content) + stock_code + report_period`（11 §4.10）。"""
+    """`task_id = sha1(file_content) + stock_code + report_period`（S2-infra.md §4.10）。"""
     # 用分隔符拼接后整体 sha1，避免不同字段拼接歧义（如 code=12/period=3 与 code=1/period=23）
     raw = hashlib.sha1(content).hexdigest() + f"|{stock_code}|{report_period}"
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
@@ -139,7 +139,7 @@ def ingest_file(
     - `file_path`：待入库文件；`stock_code` / `report_period` 必须过正则（非法抛 `InvalidQueryParam` → 4001）；
     - `db_path`：SQLite 路径（缺省 `SQLITE_PATH` / 默认 `backend/data/seed.sqlite`）；
     - `vector_store` / `embedding_client`：可注入（测试用 local Qdrant + 本地 embedding）；缺省按 `.env` 构造；
-    - `task_id`：`POST /api/upload` 外部传入时使用；缺省按 11 §4.10 公式计算。
+    - `task_id`：`POST /api/upload` 外部传入时使用；缺省按 S2-infra.md §4.10 公式计算。
     失败：入参非法直接抛（不建任务记录）；解析/写入异常 → 记录 `ingest_tasks.status='failed'` 并返回 failed 结果。
     """
     # 红线 2：入参先过正则，非法直接拒绝（不产生任何 DB 副作用）
@@ -158,7 +158,7 @@ def ingest_file(
     version = 1
     conn = sqlite_db.connect_write(db_path)
     try:
-        # 11 §4.10 入库任务幂等：同 task_id 已入库 → 直接返回 skipped_duplicate（不重复推进）
+        # S2-infra.md §4.10 入库任务幂等：同 task_id 已入库 → 直接返回 skipped_duplicate（不重复推进）
         existing = conn.execute(_SQL_FIND_TASK, (resolved_task_id,)).fetchone()
         if existing is not None:
             return IngestResult(
@@ -171,7 +171,7 @@ def ingest_file(
                 note="task_id 已存在（幂等跳过）",
                 file_name=path.name,
             )
-        # 06 §4.4 离线步骤 5：同 doc_id 内容指纹未变 → 跳过（skipped_duplicate）
+        # S1-rag.md §4.4 离线步骤 5：同 doc_id 内容指纹未变 → 跳过（skipped_duplicate）
         latest = conn.execute(_SQL_LATEST_DOC, (doc_id,)).fetchone()
         if latest is not None and str(latest["content_hash"]) == file_hash:
             latest_version = int(latest["version"])

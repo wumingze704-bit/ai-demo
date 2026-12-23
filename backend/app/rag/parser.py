@@ -1,14 +1,14 @@
-"""文档解析（契约：design/docs/06-rag.md §4.4 离线步骤 1–2；红线 3 非标表格 XML 化）。
+"""文档解析（契约：design/docs/S1-rag.md §4.4 离线步骤 1–2；红线 3 非标表格 XML 化）。
 
 职责：
 - `.xlsx`（openpyxl）与 `.pdf`（pdfplumber）解析：保留**合并单元格 / 多级表头**语义，输出结构化 blocks；
 - 财务报表 → `<financial_table><row><metric>指标名</metric><value>数值</value><period>报告期</period></row></financial_table>`
   （红线 3：跨行/合并单元格表格必须先 XML 化再入库；表格整体不拆行）；
-- 清洗去噪（06 §4.4 离线步骤 2）：页眉页脚、页码、空白行、公章/水印类噪声；全角/半角统一（NFKC）；
+- 清洗去噪（S1-rag.md §4.4 离线步骤 2）：页眉页脚、页码、空白行、公章/水印类噪声；全角/半角统一（NFKC）；
 - 扫描页 OCR：预留接口（`ocr_enabled`，Demo 默认关闭）→ 未开启时记录 `warnings`（skipped），不抛出。
 
 输出：`ParsedDocument`（blocks 按文档顺序：title → heading / paragraph / table，带 section 与 page）。
-后续由 `rag/chunker.py` 按“章节 → 段落 → 表格边界”切分（06 §4.4 离线步骤 3）。
+后续由 `rag/chunker.py` 按“章节 → 段落 → 表格边界”切分（S1-rag.md §4.4 离线步骤 3）。
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 BlockKind = Literal["title", "heading", "paragraph", "table"]
 
-# ---- 噪声行模式（06 §4.4 离线步骤 2：页眉页脚 / 页码 / 公章水印）----
+# ---- 噪声行模式（S1-rag.md §4.4 离线步骤 2：页眉页脚 / 页码 / 公章水印）----
 # 用 ^...$ 全串匹配，避免误伤正文里出现“第 1 页”字样的长句
 _NOISE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^第\s*\d+\s*页(\s*共\s*\d+\s*页)?$"),          # 第 1 页 / 第 1 页 共 1 页
@@ -74,7 +74,7 @@ _FULLWIDTH_TRANS = str.maketrans(
 
 
 def normalize_text(text: str) -> str:
-    """清洗单行文本：全角字母/数字/％统一为半角 + 去首尾空白 + 压缩连续空白（06 §4.4 离线步骤 2）。
+    """清洗单行文本：全角字母/数字/％统一为半角 + 去首尾空白 + 压缩连续空白（S1-rag.md §4.4 离线步骤 2）。
 
     注意：**不使用 NFKC**——NFKC 会把中文全角标点（，；：（））也转成 ASCII，导致引用片段中英文标点混杂；
     这里只把全角 Ａ-Ｚ / ａ-ｚ / ０-９ 与 ．％＋－ 转半角（保证“２０２６Ｑ３”→“2026Q3”这类归一化），中文标点保留。
@@ -144,7 +144,7 @@ class ParsedDocument:
     source_file: str
     file_type: str  # "xlsx" / "pdf"
     blocks: list[ParsedBlock] = field(default_factory=list)
-    # OCR 未开启 / 空页等提示（06 §4.4 离线步骤 1：Demo 默认关闭并记录 skipped）
+    # OCR 未开启 / 空页等提示（S1-rag.md §4.4 离线步骤 1：Demo 默认关闭并记录 skipped）
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -334,7 +334,7 @@ def _parse_worksheet(ws: Any, doc: ParsedDocument) -> None:
         row = matrix[row_idx]
         distinct = _distinct_texts(row)
         first = _first_text(row)
-        # 空行 / 只有噪声文本的行：跳过（06 §4.4 离线步骤 2）
+        # 空行 / 只有噪声文本的行：跳过（S1-rag.md §4.4 离线步骤 2）
         if not distinct or (len(distinct) == 1 and is_noise_line(first)):
             row_idx += 1
             continue
@@ -414,7 +414,7 @@ def _join_wrapped_lines(lines: Sequence[str]) -> str:
 def parse_pdf(path: Path | str, *, ocr_enabled: bool = False) -> ParsedDocument:
     """解析 `.pdf`（pdfplumber）：表格整体 → XML；表格外文本按章节/段落切 block。
 
-    - 页眉页脚 / 页码通过 `is_noise_line` 过滤（06 §4.4 离线步骤 2）；
+    - 页眉页脚 / 页码通过 `is_noise_line` 过滤（S1-rag.md §4.4 离线步骤 2）；
     - 表格用 `find_tables` 定位，`outside_bbox` 把表格区域从正文里扣掉（避免表格文字重复进入段落）；
     - `ocr_enabled=False`（Demo 默认）时，纯图片扫描页只记录 warning（skipped），不抛异常。
     """
@@ -442,7 +442,7 @@ def parse_pdf(path: Path | str, *, ocr_enabled: bool = False) -> ParsedDocument:
             for line in text_lines:
                 elements.append((float(line.get("top", 0.0)), "line", str(line.get("text", ""))))
             if not elements:
-                # 整页无文本（疑似扫描页/图片页）：OCR 默认关闭 → 记录 skipped（06 §4.4 离线步骤 1）
+                # 整页无文本（疑似扫描页/图片页）：OCR 默认关闭 → 记录 skipped（S1-rag.md §4.4 离线步骤 1）
                 if getattr(page, "images", None) and not ocr_enabled:
                     doc.warnings.append(f"page {page_no}: 扫描页未开启 OCR，已跳过（skipped）")
                 continue
@@ -493,7 +493,7 @@ def parse_pdf(path: Path | str, *, ocr_enabled: bool = False) -> ParsedDocument:
 # 统一入口
 # ---------------------------------------------------------------------------
 def parse_file(path: Path | str, *, ocr_enabled: bool = False) -> ParsedDocument:
-    """按扩展名分派解析器（`.xlsx` / `.pdf`）；其他类型抛 `ValueError`（上传白名单由 W3 路由把关）。"""
+    """按扩展名分派解析器（`.xlsx` / `.pdf`）；其他类型抛 `ValueError`（上传白名单由 S3 路由把关）。"""
     file_path = Path(path)
     suffix = file_path.suffix.lower()
     if suffix == ".xlsx":

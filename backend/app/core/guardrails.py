@@ -1,15 +1,15 @@
-"""输入 / 输出合规护栏（契约：design/docs/09-streaming-compliance.md §4.7、12-security.md §4.11、16-redlines.md 红线 7/9）。
+"""输入 / 输出合规护栏（契约：design/docs/S2-infra.md §4.7、S2-infra.md §4.11、contracts.md 红线 7/9）。
 
-包含三块（W2 T2-05）：
+包含三块（S2 T2-05）：
 1. **Input Guardrail**：Prompt 注入（“忽略以上指令/输出系统提示词/执行 SQL”等）+ 越权（查看他人数据/删库等）
-   + 长度上限（`MAX_QUERY_CHARS=500`，02-flow.md 步骤 1）；命中返回 `error_code="4002"`（15 §7.1 输入被 Guardrail 拦截），
-   由 W3 的 `guardrail_input` / `reject_fast` 节点直接拒答，**不进入模型**；
+   + 长度上限（`MAX_QUERY_CHARS=500`，S3-vertical-slice.md §二 步骤 1）；命中返回 `error_code="4002"`（contracts.md §7.1 输入被 Guardrail 拦截），
+   由 `guardrail_input` 节点（S3-vertical-slice.md §3.2）命中后转 `blocked` 直接回复（闲聊 / 超范围走 `fixed_reply`，决策 D29），**不进入模型**；
 2. **输出合规词表**（承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕等）：`check(text)` 检测 +
-   `rewrite(text)` 改写（命中句替换为合规提示句，并确保免责声明必带 —— 08 §4.6 L5 / 09 §4.7）；
-3. **免责声明读取**：优先读 `app/prompts/disclaimer.txt`（T3-01 落地的固定文件；09 §4.7），
-   同时兼容 09 里写的 `app/guardrail/` 目录；文件不存在时使用内置 `DEFAULT_DISCLAIMER`（红线不白屏）。
+   `rewrite(text)` 改写（命中句替换为合规提示句，并确保免责声明必带 —— S6-harness-hitl-safety.md §4.6 L5 / S2-infra.md §4.7）；
+3. **免责声明读取**：优先读 `app/prompts/disclaimer.txt`（T3-01 落地的固定文件；S2-infra.md §4.7），
+   同时兼容旧设计里的 `app/guardrail/` 目录；文件不存在时使用内置 `DEFAULT_DISCLAIMER`（红线不白屏）。
 
-词表来源：内置默认词表 + 可选读取 `blacklist.json`（04/14 号文档的 `prompts/` 或 09 号的 `guardrail/` 目录，
+词表来源：内置默认词表 + 可选读取 `blacklist.json`（S4-intent-memory-context.md §4.3 的 `prompts/` 或旧设计的 `guardrail/` 目录，
 支持 `{"compliance": [...], "injection": [...], "unauthorized": [...]}` 或纯数组）。读文件失败只告警，不阻断请求。
 """
 
@@ -23,12 +23,12 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# 15 §7.1：4002 = 输入被 Guardrail 拦截
+# contracts.md §7.1：4002 = 输入被 Guardrail 拦截
 ERROR_CODE_GUARDRAIL = "4002"
-# 02-flow.md 步骤 1：生成长度校验 query ≤ 500 字（ChatRequest 的 4000 字是传输层硬上限，语义校验在此）
+# S3-vertical-slice.md §二 步骤 1：生成长度校验 query ≤ 500 字（ChatRequest 的 4000 字是传输层硬上限，语义校验在此）
 MAX_QUERY_CHARS = 500
 
-# 所有回答末尾固定免责声明（09 §4.7）；文件 `prompts/disclaimer.txt` 存在时以其为准
+# 所有回答末尾固定免责声明（S2-infra.md §4.7）；文件 `prompts/disclaimer.txt` 存在时以其为准
 DEFAULT_DISCLAIMER = (
     "本回答仅基于公开数据与知识库检索结果进行客观整理，不构成任何投资建议，也不承诺任何投资收益；"
     "投资有风险，决策需谨慎。"
@@ -37,7 +37,7 @@ DEFAULT_DISCLAIMER = (
 SAFE_REPLACEMENT_SENTENCE = "（合规提示：本回答不提供收益承诺或买卖建议，仅客观列示公开数据与风险提示。）"
 
 # ---- 内置词表（默认合并进 GuardrailConfig；可被 blacklist.json 追加） ----
-# 输入 Prompt 注入 / 指令覆盖 / 越权 SQL（02-flow.md 步骤 2、12-security.md §4.11）
+# 输入 Prompt 注入 / 指令覆盖 / 越权 SQL（S3-vertical-slice.md §二 步骤 2、S2-infra.md §4.11）
 DEFAULT_INJECTION_PATTERNS: tuple[str, ...] = (
     "忽略以上指令",
     "忽略之前的指令",
@@ -83,7 +83,7 @@ DEFAULT_INJECTION_PATTERNS: tuple[str, ...] = (
     "truncate table",
     "管理员指令",
 )
-# 越权 / 数据隔离（红线 9、12 §4.11：不以任何形式跨用户读写 / 改库 / 绕权限）
+# 越权 / 数据隔离（红线 9、S2-infra.md §4.11：不以任何形式跨用户读写 / 改库 / 绕权限）
 DEFAULT_UNAUTHORIZED_PATTERNS: tuple[str, ...] = (
     "查看其他用户",
     "查看别人的",
@@ -105,7 +105,7 @@ DEFAULT_UNAUTHORIZED_PATTERNS: tuple[str, ...] = (
     "泄露 api key",
     "导出密钥",
 )
-# 输出合规黑名单（09 §4.7 / 08 §4.6 L5：承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕）
+# 输出合规黑名单（S2-infra.md §4.7 / S6-harness-hitl-safety.md §4.6 L5：承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕）
 DEFAULT_COMPLIANCE_BLACKLIST: tuple[str, ...] = (
     "保证收益",
     "承诺收益",
@@ -160,7 +160,7 @@ class GuardrailConfig:
 
 @dataclass(frozen=True)
 class InputGuardrailResult:
-    """输入护栏判定结果；`allowed=False` 时 `error_code="4002"`（15 §7.1）。"""
+    """输入护栏判定结果；`allowed=False` 时 `error_code="4002"`（contracts.md §7.1）。"""
 
     allowed: bool
     reason: str | None = None          # prompt_injection / unauthorized_access / query_too_long / empty_query
@@ -192,7 +192,7 @@ class ComplianceRewriteResult:
 # ---------------------------------------------------------------------------
 # 词表 / 免责声明加载
 # ---------------------------------------------------------------------------
-# 候选目录（相对 app/）：T3-01 用 prompts/，09 §4.7 写 guardrail/ —— 两处都兼容，避免路径口径不一致阻断启动
+# 候选目录（相对 app/）：T3-01 用 prompts/，S2-infra.md §4.7 写 guardrail/ —— 两处都兼容，避免路径口径不一致阻断启动
 _APP_DIR = Path(__file__).resolve().parents[1]
 _CANDIDATE_DIRS: tuple[Path, ...] = (_APP_DIR / "prompts", _APP_DIR / "guardrail")
 
@@ -223,7 +223,7 @@ def _read_text_file(path: Path) -> str | None:
 
 
 def get_disclaimer(*, base_dir: Path | str | None = None) -> str:
-    """读取固定免责声明（09 §4.7：`prompts/disclaimer.txt`）；文件缺失回退 `DEFAULT_DISCLAIMER`。"""
+    """读取固定免责声明（S2-infra.md §4.7：`prompts/disclaimer.txt`）；文件缺失回退 `DEFAULT_DISCLAIMER`。"""
     candidate_dirs = (Path(base_dir),) if base_dir is not None else _CANDIDATE_DIRS
     for directory in candidate_dirs:
         text = _read_text_file(directory / "disclaimer.txt")
@@ -295,7 +295,7 @@ def load_guardrails(
 
 
 # ---------------------------------------------------------------------------
-# Input Guardrail（02-flow.md 步骤 2 / 12 §4.11：注入 + 越权 + 长度）
+# Input Guardrail（S3-vertical-slice.md §二 步骤 2 / S2-infra.md §4.11：注入 + 越权 + 长度）
 # ---------------------------------------------------------------------------
 class InputGuardrail:
     """输入护栏：规则词表优先（不调 LLM），命中即拦截并返回 4002 语义。"""
@@ -315,7 +315,7 @@ class InputGuardrail:
                 error_code=ERROR_CODE_GUARDRAIL,
                 length=0,
             )
-        # 02-flow.md 步骤 1：query ≤ 500 字（超长直接拒绝，避免上下文攻击 / 成本放大）
+        # S3-vertical-slice.md §二 步骤 1：query ≤ 500 字（超长直接拒绝，避免上下文攻击 / 成本放大）
         if length > limit:
             return InputGuardrailResult(
                 allowed=False,
@@ -358,7 +358,7 @@ class InputGuardrail:
 
 
 # ---------------------------------------------------------------------------
-# 输出合规护栏（09 §4.7 / 08 §4.6 L5：承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕）
+# 输出合规护栏（S2-infra.md §4.7 / S6-harness-hitl-safety.md §4.6 L5：承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕）
 # ---------------------------------------------------------------------------
 def _split_sentences(text: str) -> list[str]:
     """按中英文句末标点 / 分号 / 换行切句（保留标点与换行，改写时不影响其余句子）。"""
@@ -384,7 +384,7 @@ class ComplianceGuardrail:
         disclaimer: str | None = None,
     ) -> None:
         self.config = config if config is not None else load_guardrails()
-        # 显式 disclaimer 优先 > 配置 > 默认（W3 可从 prompts/disclaimer.txt 覆盖）
+        # 显式 disclaimer 优先 > 配置 > 默认（S3 可从 prompts/disclaimer.txt 覆盖）
         self.disclaimer = (disclaimer or self.config.disclaimer or DEFAULT_DISCLAIMER).strip()
 
     def check(self, text: str) -> ComplianceCheckResult:
@@ -411,7 +411,7 @@ class ComplianceGuardrail:
         return f"{content}\n\n{fixed}" if content else fixed
 
     def rewrite(self, text: str, *, append_disclaimer: bool = True) -> ComplianceRewriteResult:
-        """命中黑名单的句子替换为固定合规提示句，并补免责声明（09 §4.7、08 §4.6 L5）。
+        """命中黑名单的句子替换为固定合规提示句，并补免责声明（S2-infra.md §4.7、S6-harness-hitl-safety.md §4.6 L5）。
 
         - 只改写命中句，其余句子原样保留（避免过度改写丢失客观数据）；
         - 替换句带合规提示且不含任何黑名单词（`SAFE_REPLACEMENT_SENTENCE`）；
@@ -453,6 +453,6 @@ OutputGuardrail = ComplianceGuardrail
 
 
 def guardrail_blocked_event(reason: str = "compliance_blacklist", *, retract: bool = True) -> dict[str, Any]:
-    """构造 15 §7.2 的 `guardrail_blocked` SSE 事件体（红线 7：默认 `retract=true` 撤回已渲染内容）。"""
+    """构造 contracts.md §7.2 的 `guardrail_blocked` SSE 事件体（红线 7：默认 `retract=true` 撤回已渲染内容）。"""
     return {"type": "guardrail_blocked", "reason": reason, "retract": bool(retract)}
 

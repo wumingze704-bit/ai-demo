@@ -1,4 +1,4 @@
-"""BM25 关键词索引（契约：06-rag.md §4.4 离线步骤 6 / 在线步骤 3；01-architecture.md §1.2）。
+"""BM25 关键词索引（契约：S1-rag.md §4.4 离线步骤 6 / 在线步骤 3；S0-foundation.md §1.2）。
 
 - 语料来源：`rag_documents`（active=1）+ `documents`（status='active'）关联，经 `sqlite_db.fetch_active_chunks` 只读读取；
 - 实现：`rank_bm25.BM25Plus`（本地内存索引；检索时按需重建）；可选 ES 作为生产替代（文档已说明）；
@@ -7,7 +7,7 @@
   负 IDF 直接被替换成负数 → 相关查询分数变成 0/负，召回丢失（实测 BM25Okapi 对“现金流/研发费用”查询全 0）；
   BM25Plus 用 log((N+1)/df) 恒为正，并带 delta 平滑，适合这种小语料；
 - 中文分词：**英文/数字词 + 中文相邻二元组**（不引入 jieba，召回优先；配合 Rerank 提精度）；
-- 在线接口：`get_top_n(search_query, n=20, stock_code=?, report_period=?)`（06 §4.4 在线步骤 3）；
+- 在线接口：`get_top_n(search_query, n=20, stock_code=?, report_period=?)`（S1-rag.md §4.4 在线步骤 3）；
   filter 语义：先对全量打分，再按 stock_code / report_period 过滤（与 DI-001 口径一致：槽位有值才过滤）。
 """
 
@@ -47,7 +47,7 @@ def tokenize_zh(text: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Bm25Doc:
-    """BM25 语料中的一条 chunk（字段与 rag_documents + documents 关联结果对齐，13 §5.1）。"""
+    """BM25 语料中的一条 chunk（字段与 rag_documents + documents 关联结果对齐，contracts.md §5.1）。"""
 
     chunk_id: str
     doc_id: str
@@ -107,7 +107,7 @@ class BM25Index:
         stock_code: str | None = None,
         report_period: str | None = None,
     ) -> list[tuple[Bm25Doc, float]]:
-        """关键词检索 Top-N（06 §4.4 在线步骤 3：`get_top_n(search_query, 20)`）。
+        """关键词检索 Top-N（S1-rag.md §4.4 在线步骤 3：`get_top_n(search_query, 20)`）。
 
         - 查询为空 / 语料为空 → 返回 `[]`；
         - 只保留分数 > 0 的命中（无词面重合的不召回，避免噪声进 RRF）；

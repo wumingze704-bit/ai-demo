@@ -1,7 +1,7 @@
 """T2-03 验证：结果缓存 5min / 指标缓存 10min、Redis 缺失自动回退内存、令牌桶限流（20/min·120/min）与 429 语义。
 
 对应 DoD（TASKS.md T2-03）：超限返回 429 语义；缓存命中可被 trace 标记 `source=缓存`。
-契约：11-resilience-idempotency.md §4.9、15-api-sse-env.md §八 / §7.1（4290）、04-intent-routing.md §4.1。
+契约：S2-infra.md §4.9、contracts.md §八 / §7.1（4290）、S4-intent-memory-context.md §4.1。
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ def test_cache_keys_are_hashed_normalized_and_stable() -> None:
     """缓存 key = sha1(稳定 JSON)：不暴露原始 query 明文；空白/大小写归一；槽位不同则 key 不同。"""
     key_a = result_cache_key("u1", "茅台营收多少")
     assert len(key_a) == 40  # sha1 hex
-    assert "茅台" not in key_a  # 不把原始 query 写进 key（红线 1 / 12 §4.11）
+    assert "茅台" not in key_a  # 不把原始 query 写进 key（红线 1 / S2-infra.md §4.11）
     assert key_a == result_cache_key("u1", "  茅台营收多少 ")
     assert key_a != result_cache_key("u2", "茅台营收多少")
     assert key_a != result_cache_key("u1", "茅台营收多少", {"stock_code": "600519"})

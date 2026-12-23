@@ -1,10 +1,10 @@
-"""令牌桶限流（契约：design/docs/11-resilience-idempotency.md §4.9、15-api-sse-env.md §7.1 错误码 4290）。
+"""令牌桶限流（契约：design/docs/S2-infra.md §4.9、contracts.md §7.1 错误码 4290）。
 
 - 参数：每用户 20 req/min、全局 120 req/min（来自 `RATE_LIMIT_PER_USER_PER_MIN` / `RATE_LIMIT_GLOBAL_PER_MIN`）；
 - 算法：令牌桶（容量 = 每分钟配额，按秒匀速补充）；用户桶与全局桶都通过才消费；
 - 存储：`REDIS_URL` 可用则用 Redis（Lua 原子扣减，多实例共享），否则内存；Redis 出错自动回退内存（红线 10）；
-- 超限返回 `RateLimitDecision(allowed=False, scope=..., retry_after_s=...)`，W3 中间件据此返回 HTTP 429
-  + `Retry-After`（头）+ JSON `{code: "4290", ...}`（15 §7.1）；
+- 超限返回 `RateLimitDecision(allowed=False, scope=..., retry_after_s=...)`，S3 中间件据此返回 HTTP 429
+  + `Retry-After`（头）+ JSON `{code: "4290", ...}`（contracts.md §7.1）；
 - 红线 1：不记录任何密钥；`user_id` 只作为桶 key（Redis key 仅拼 `user_id`，不含 query / 凭据）。
 """
 
@@ -18,7 +18,7 @@ from typing import Any, Callable, Protocol
 
 logger = logging.getLogger(__name__)
 
-# 15 §7.1 错误码：4290 限流；429 响应头
+# contracts.md §7.1 错误码：4290 限流；429 响应头
 ERROR_CODE_RATE_LIMITED = "4290"
 RETRY_AFTER_HEADER = "Retry-After"
 # Redis 连接超时（秒）：快速失败回退内存（红线 10）

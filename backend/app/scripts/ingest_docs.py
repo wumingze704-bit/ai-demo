@@ -1,4 +1,4 @@
-"""一键入库示例文档（T1-06；契约：06-rag.md §4.4 离线步骤 1–7；11 §4.10 入库幂等）。
+"""一键入库示例文档（T1-06；契约：S1-rag.md §4.4 离线步骤 1–7；S2-infra.md §4.10 入库幂等）。
 
 用法（在 `backend/` 目录执行）：
     python -m app.scripts.ingest_docs                          # 默认入库 backend/data/seed/*.xlsx（4 份）
@@ -8,7 +8,7 @@
 说明：
 - **默认只入库 xlsx**：与 seed_data 里 `financial_metrics.source_doc_id` 指向 xlsx 的口径一致，
   避免同一份内容以 xlsx/pdf 两种格式重复入库造成检索重复召回；需要验证 pdf 链路时用 `--formats xlsx,pdf`；
-- **幂等**：同一批文件重复执行 → `skipped_duplicate=True`（task_id 已存在，11 §4.10）；
+- **幂等**：同一批文件重复执行 → `skipped_duplicate=True`（task_id 已存在，S2-infra.md §4.10）；
   修改文件内容后重跑 → `version+1`，旧版本 documents.status='inactive' / rag_documents.active=0 / Qdrant active=false；
 - 先跑 `python app/scripts/seed_data.py` 生成样例（它会重建 seed.sqlite，清空 rag_documents / ingest_tasks），再跑本脚本；
 - 无 `.env` 时走 local 模式：Qdrant 用 `QDRANT_PATH`（默认 `backend/data/qdrant`），Embedding 走本地哈希兜底（degraded 标注）。

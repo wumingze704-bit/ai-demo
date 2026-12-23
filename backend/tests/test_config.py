@@ -13,7 +13,7 @@ from app.config import (
     is_placeholder,
 )
 
-# 需要清理/测试的全部 env 变量名（与 15-api-sse-env.md §八 / backend/.env.example 的 28 个变量一一对应）
+# 需要清理/测试的全部 env 变量名（与 contracts.md §八 / backend/.env.example 的 28 个变量一一对应）
 ALL_ENV_NAMES = (
     "DEEPSEEK_API_KEY", "DEEPSEEK_API_BASE_URL", "DEEPSEEK_FLASH_MODEL", "DEEPSEEK_PRO_MODEL",
     "LLM_TIMEOUT_S", "LLM_MAX_RETRIES",
@@ -127,9 +127,9 @@ def test_get_settings_validates_and_caches(monkeypatch: pytest.MonkeyPatch) -> N
         clear_settings_cache()  # 清缓存后重新加载
 
         settings = get_settings()
-        # 默认模型名来自 01-architecture.md §1.4 的 DeepSeek 官方模型配置
+        # 默认模型名来自 S2-infra.md §1.4 的 DeepSeek 官方模型配置
         assert settings.deepseek_flash_model == "deepseek-flash"
-        assert settings.deepseek_pro_model == "deepseek-pro"
+        assert settings.deepseek_pro_model == "deepseek-v4-pro"
         # SQLITE_PATH=./data/seed.sqlite 必须按 backend/ 解析成绝对路径（与 cwd 无关）
         assert settings.sqlite_file.name == "seed.sqlite"
         assert settings.sqlite_file.is_absolute()

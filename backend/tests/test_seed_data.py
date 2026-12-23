@@ -42,7 +42,7 @@ def test_generate_all_is_idempotent(tmp_path: Path) -> None:
         # 2 公司 × 2 期 × 10 指标 = 40；4 组合 × 2 格式 = 8 documents
         assert conn.execute("SELECT COUNT(*) FROM financial_metrics").fetchone()[0] == 40
         assert conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 8
-        # rag_documents 由 W1 ingest 填充：W0 只建空表
+        # rag_documents 由 S1 ingest 填充：S0 只建空表
         assert conn.execute("SELECT COUNT(*) FROM rag_documents").fetchone()[0] == 0
     finally:
         conn.close()

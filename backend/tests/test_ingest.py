@@ -1,7 +1,7 @@
 """T1-06 验证：入库幂等（skipped_duplicate）、版本管理（旧版本 active=false）、BM25 索引、Qdrant 不可用降级。
 
 对应 DoD（TASKS.md T1-06）：`scripts/ingest_docs.py` 跑通；重复入库 `skipped_duplicate`；版本管理 `active=false` 生效。
-契约：06-rag.md §4.4 离线 4–7、13-data-model.md §5.1/§5.2、11-resilience-idempotency.md §4.10、红线 2/10。
+契约：S1-rag.md §4.4 离线 4–7、contracts.md §5.1/§5.2、S2-infra.md §4.10、红线 2/10。
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def _make_deps(tmp_path: Path, *, mode: str = "local", url: str = ""):
 
 
 def test_ingest_idempotent_and_writes_sqlite_and_qdrant(tmp_path: Path) -> None:
-    """首次入库成功（SQLite 三表 + Qdrant 写入）；重复入库返回 skipped_duplicate（11 §4.10）。"""
+    """首次入库成功（SQLite 三表 + Qdrant 写入）；重复入库返回 skipped_duplicate（S2-infra.md §4.10）。"""
     xlsx = _make_xlsx(tmp_path / "300750_2026Q3_report.xlsx")
     db_path = tmp_path / "db.sqlite"
     store, embedder = _make_deps(tmp_path)
@@ -55,7 +55,7 @@ def test_ingest_idempotent_and_writes_sqlite_and_qdrant(tmp_path: Path) -> None:
         assert first.chunks >= 2  # 至少 1 个表格 chunk + 1 个正文 chunk
         assert first.vector_written is True
         assert first.skipped_duplicate is False
-        # doc_id / task_id 按契约公式计算（06 §4.4 离线步骤 5；11 §4.10）
+        # doc_id / task_id 按契约公式计算（S1-rag.md §4.4 离线步骤 5；S2-infra.md §4.10）
         assert first.doc_id == compute_doc_id(xlsx.name) == hashlib.sha1(xlsx.name.encode("utf-8")).hexdigest()
         assert first.task_id == compute_task_id(xlsx.read_bytes(), "300750", "2026Q3")
 
@@ -100,7 +100,7 @@ def test_new_version_deactivates_old_version(tmp_path: Path) -> None:
         _make_xlsx(xlsx, stock_code="600519", period="2026Q2")
         v2 = ingest_file(xlsx, "300750", "2026Q3", db_path=db_path, vector_store=store, embedding_client=embedder)
         assert v2.status == "success"
-        assert v2.version == 2  # 版本递增（06 §4.4 离线步骤 5）
+        assert v2.version == 2  # 版本递增（S1-rag.md §4.4 离线步骤 5）
         assert v2.doc_id == v1.doc_id  # doc_id = sha1(file_name) 不变
 
         conn = sqlite_db.connect_readonly(db_path)

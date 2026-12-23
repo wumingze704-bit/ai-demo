@@ -1,7 +1,7 @@
 """T1-02 验证：Qdrant 部署文件（compose + production.yaml）语法 / 占位符 / 内存与量化配置。
 
 对应 DoD（TASKS.md T1-02）：文件无真实 IP / 密钥；`docker compose config` 语法可通过。
-契约：01-architecture.md §1.3、15-api-sse-env.md §八、16-redlines.md 红线 1。
+契约：S1-rag.md §1.3、contracts.md §八、contracts.md 红线 1。
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def test_compose_is_valid_and_follows_redline1() -> None:
     data = yaml.safe_load(text)
     qdrant = data["services"]["qdrant"]
 
-    # 固定版本号，不用 latest（01 §1.3）
+    # 固定版本号，不用 latest（S1-rag.md §1.3）
     assert qdrant["image"].startswith("qdrant/qdrant:")
     assert not qdrant["image"].endswith(":latest")
     # mem_limit: 1536m（PyYAML 会把 1536m 解析成字符串 "1536m"）

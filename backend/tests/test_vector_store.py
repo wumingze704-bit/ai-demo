@@ -1,7 +1,7 @@
 """T1-03 验证：Qdrant local/remote 切换、两集合创建、payload/索引、filter 检索、版本失效、降级信号。
 
 对应 DoD（TASKS.md T1-03）：local 模式可建集合/写入/检索；remote 失败时给降级标记。
-契约：13-data-model.md §5.2、01-architecture.md §1.3、11-resilience-idempotency.md §4.9、红线 10。
+契约：contracts.md §5.2、S1-rag.md §1.3、S2-infra.md §4.9、红线 10。
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def _chunk(
     version: int = 1,
     text: str = "贵州茅台 2026Q3 营业收入 1297.5 亿元",
 ) -> FinancialChunkPoint:
-    """构造一条 financial_docs chunk（字段与 13 §5.2 payload 对齐）。"""
+    """构造一条 financial_docs chunk（字段与 contracts.md §5.2 payload 对齐）。"""
     return FinancialChunkPoint(
         doc_id=doc_id,
         chunk_id=chunk_id,
@@ -50,11 +50,11 @@ def _chunk(
 
 
 def test_payload_truncates_text_to_1000_chars() -> None:
-    """13 §5.2：payload 的 text 字段截断到 1000 字（控制存储/带宽，不影响引用片段）。"""
+    """contracts.md §5.2：payload 的 text 字段截断到 1000 字（控制存储/带宽，不影响引用片段）。"""
     chunk = _chunk("chunk-long", text="甲" * (PAYLOAD_TEXT_LIMIT + 500))
     payload = chunk.payload()
     assert len(payload["text"]) == PAYLOAD_TEXT_LIMIT
-    # payload 字段名逐字对齐 13 §5.2
+    # payload 字段名逐字对齐 contracts.md §5.2
     assert set(payload) == {
         "doc_id", "chunk_id", "stock_code", "report_period", "section", "page",
         "source_file", "version", "content_hash", "active", "text",
@@ -83,7 +83,7 @@ def test_upsert_search_filter_and_version_inactive(tmp_path: Path) -> None:
         c2 = _chunk("chunk-2", doc_id="doc_b", stock_code="300750", text="宁德时代 2026Q3 资产负债率 85.0%")
         assert store.upsert_financial_chunks([(c1, UNIT_VECTOR), (c2, UNIT_VECTOR)]) == 2
 
-        # 13 §5.2：先 filter 再 ANN —— stock_code 过滤后只返回对应公司
+        # contracts.md §5.2：先 filter 再 ANN —— stock_code 过滤后只返回对应公司
         hits = store.search_financial_docs(UNIT_VECTOR, top_k=5, score_threshold=0.2, stock_code="600519")
         assert [h.chunk_id for h in hits] == ["chunk-1"]
         assert hits[0].source_file == "600519_2026Q3_report.xlsx"
@@ -126,7 +126,7 @@ def test_remote_without_url_raises_degrade_signal() -> None:
 
 
 def test_from_settings_maps_env_fields(tmp_path: Path) -> None:
-    """from_settings 与 15 §八 变量对齐：local 模式 / QDRANT_PATH / EMBEDDING_DIM 正确映射。"""
+    """from_settings 与 contracts.md §八 变量对齐：local 模式 / QDRANT_PATH / EMBEDDING_DIM 正确映射。"""
     settings = Settings(_env_file=None, qdrant_path=str(tmp_path / "qd"), embedding_dim=16)
     store = VectorStore.from_settings(settings)
     assert store.mode == "local"

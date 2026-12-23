@@ -1,7 +1,7 @@
 """T2-02 验证：trace_id 透传/生成、Tracer 埋点与 trace_events 回放、payload_summary 脱敏、SSE trace 事件字段。
 
 对应 DoD（TASKS.md T2-02）：记录含 node/status/model/latency_ms/tokens/prefix_hash；可按 trace 回放。
-契约：10-observability.md §4.8、15-api-sse-env.md §7.2、16-redlines.md 红线 8、12-security.md §4.11。
+契约：S2-infra.md §4.8、contracts.md §7.2、contracts.md 红线 8、S2-infra.md §4.11。
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def test_resolve_trace_id_prefers_explicit_then_context() -> None:
 
 
 def test_tracer_emit_persists_and_replays_sse_fields(db_path: Path) -> None:
-    """埋点落 trace_events；SSE trace 事件体字段与 §7.2 逐字一致；回放可还原 source/prefix_hash。"""
+    """埋点落 trace_events；SSE trace 事件体字段与 contracts.md §7.2 逐字一致；回放可还原 source/prefix_hash。"""
     sink_events: list[dict] = []
     tracer = tracing.Tracer("trace-1", thread_id="t1", db_path=db_path, sink=sink_events.append)
     event = tracer.emit(
@@ -57,7 +57,7 @@ def test_tracer_emit_persists_and_replays_sse_fields(db_path: Path) -> None:
     rows = tracing.fetch_trace_events("trace-1", db_path=db_path)
     assert len(rows) == 1
     row = rows[0]
-    # 13 §5.1 / 10 §4.8 列：node/event/model/latency/tokens/retry/payload_summary
+    # contracts.md §5.1 / S2-infra.md §4.8 列：node/event/model/latency/tokens/retry/payload_summary
     assert row["trace_id"] == "trace-1" and row["thread_id"] == "t1"
     assert row["node"] == "financial_agent" and row["event"] == "done"
     assert row["model"] == "deepseek-flash" and row["latency_ms"] == 120
@@ -66,7 +66,7 @@ def test_tracer_emit_persists_and_replays_sse_fields(db_path: Path) -> None:
     assert summary["source"] == "SQLite" and summary["prefix_hash"] == "abc123"
     assert "hash" in summary and "chars" in summary and "preview" in summary
 
-    # SSE trace 事件体（15 §7.2）：字段集合完全一致
+    # SSE trace 事件体（contracts.md §7.2）：字段集合完全一致
     sse = sink_events[0]
     assert set(sse) == {
         "type", "trace_id", "node", "status", "model",
@@ -93,7 +93,7 @@ def test_tracer_emit_persists_and_replays_sse_fields(db_path: Path) -> None:
 
 
 def test_payload_summary_redacts_secrets(db_path: Path) -> None:
-    """12 §4.11 / 红线 1：payload_summary 不落 API Key / Bearer token（只留脱敏摘要 + 截断预览）。"""
+    """S2-infra.md §4.11 / 红线 1：payload_summary 不落 API Key / Bearer token（只留脱敏摘要 + 截断预览）。"""
     tracer = tracing.Tracer("t-secret", db_path=db_path)
     tracer.emit(
         "router",
@@ -159,7 +159,7 @@ def test_trace_insert_failure_is_best_effort(tmp_path: Path) -> None:
 
 
 def test_make_sse_trace_event_fields() -> None:
-    """`make_sse_trace_event` 产出的字段与 §7.2 / SSETraceEvent 一致（静态前缀 hash 可携带）。"""
+    """`make_sse_trace_event` 产出的字段与 contracts.md §7.2 / SSETraceEvent 一致（静态前缀 hash 可携带）。"""
     event = tracing.make_sse_trace_event(
         trace_id="t",
         node="router",

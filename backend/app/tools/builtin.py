@@ -1,4 +1,4 @@
-"""内置 5 个工具（契约：design/docs/07-tools.md §4.5 工具清单、16-redlines.md 红线 2/4/10、13-data-model.md §5.1）。
+"""内置 5 个工具（契约：design/docs/S2-infra.md §4.5 工具清单、contracts.md 红线 2/4/10、contracts.md §5.1）。
 
 | 工具 | 底层 | 说明 |
 | --- | --- | --- |
@@ -45,10 +45,10 @@ from app.tools.registry import (
 
 # backend/ 目录（builtin.py = backend/app/tools/builtin.py → parents[2] = backend/）
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-# mock 舆情数据默认路径（W0 seed_data.py 生成：data/sentiment_mock.json）
+# mock 舆情数据默认路径（S0 seed_data.py 生成：data/sentiment_mock.json）
 DEFAULT_SENTIMENT_PATH = BACKEND_DIR / "data" / "sentiment_mock.json"
 
-# 02-flow.md 步骤 9 风控规则：资产负债率 > 80% 视为高风险 → 自动选择 high_risk 舆情人设
+# S3-vertical-slice.md §二 步骤 9 风控规则：资产负债率 > 80% 视为高风险 → 自动选择 high_risk 舆情人设
 HIGH_RISK_DEBT_RATIO_THRESHOLD = 80.0
 # window 入参的累计语义：查 7d 时返回 1d + 7d 的条目，查 30d 返回全部（从近到远）
 _WINDOW_ITEMS: dict[str, frozenset[str]] = {
@@ -60,12 +60,12 @@ _WINDOW_ITEMS: dict[str, frozenset[str]] = {
 
 @dataclass
 class ToolContext:
-    """工具执行上下文（W3 按请求构造一次，或在测试里注入临时 DB / 假 Retriever）。
+    """工具执行上下文（S3 按请求构造一次，或在测试里注入临时 DB / 假 Retriever）。
 
     - `db_path`：SQLite 路径（临时库测试 / 默认 `seed.sqlite`）；
     - `retriever`：可注入的 `Retriever`；缺省懒创建 `default_retriever(db_path=...)` 并在 `close()` 释放；
     - `sentiment_scenario`：`normal` / `high_risk` / `auto`（auto 按最新一期资产负债率 > 80% 选 high_risk）；
-    - `settings`：可选 `Settings`（W3 透传，供后续扩展用）。
+    - `settings`：可选 `Settings`（S3 透传，供后续扩展用）。
     """
 
     db_path: Path | str | None = None
@@ -105,7 +105,7 @@ class ToolContext:
 # 工具参数模型（JSON Schema 由 `json_schema_for` 从这些模型生成；红线 2 正则复用 schemas）
 # ---------------------------------------------------------------------------
 class QueryFinancialDbArgs(BaseModel):
-    """`query_financial_db` 参数（07 §4.5 工具 1）：股票代码/报告期必填，metrics 可选。"""
+    """`query_financial_db` 参数（S2-infra.md §4.5 工具 1）：股票代码/报告期必填，metrics 可选。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -131,7 +131,7 @@ class QueryFinancialDbArgs(BaseModel):
 
 
 class SearchFinancialDocsArgs(BaseModel):
-    """`search_financial_docs` 参数（07 §4.5 工具 2；DI-001：stock_code/report_period 可选，有值必带过滤）。"""
+    """`search_financial_docs` 参数（S2-infra.md §4.5 工具 2；DI-001：stock_code/report_period 可选，有值必带过滤）。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -142,7 +142,7 @@ class SearchFinancialDocsArgs(BaseModel):
 
 
 class FetchMarketSentimentArgs(BaseModel):
-    """`fetch_market_sentiment` 参数（07 §4.5 工具 3）：股票代码必填，window 三选一。"""
+    """`fetch_market_sentiment` 参数（S2-infra.md §4.5 工具 3）：股票代码必填，window 三选一。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -151,7 +151,7 @@ class FetchMarketSentimentArgs(BaseModel):
 
 
 class CalculateMetricArgs(BaseModel):
-    """`calculate_metric` 参数（07 §4.5 工具 4；红线 4：所有计算走代码执行器，不让模型算数）。"""
+    """`calculate_metric` 参数（S2-infra.md §4.5 工具 4；红线 4：所有计算走代码执行器，不让模型算数）。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -187,7 +187,7 @@ class CalculateMetricArgs(BaseModel):
 
 
 class AskClarifyArgs(BaseModel):
-    """`ask_clarify` 参数（07 §4.5 工具 5）：澄清问题 + 可选项（结构化返回给前端）。"""
+    """`ask_clarify` 参数（S2-infra.md §4.5 工具 5）：澄清问题 + 可选项（结构化返回给前端）。"""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -280,7 +280,7 @@ def _resolve_sentiment_scenario(ctx: ToolContext, stock_code: str) -> str:
     explicit = str(ctx.sentiment_scenario or "auto").strip().lower()
     if explicit in ("normal", "high_risk"):
         return explicit
-    # auto：与 02-flow.md 步骤 9 风控规则同口径（资产负债率 > 80% → 高风险样例，如 300750 2026Q3）
+    # auto：与 S3-vertical-slice.md §二 步骤 9 风控规则同口径（资产负债率 > 80% → 高风险样例，如 300750 2026Q3）
     try:
         periods = sqlite_db.list_report_periods(stock_code, db_path=ctx.db_path)
         if periods:
@@ -347,7 +347,7 @@ def fetch_market_sentiment_tool(args: FetchMarketSentimentArgs, ctx: ToolContext
 
 
 def calculate_metric_tool(args: CalculateMetricArgs, ctx: ToolContext) -> ToolPayload:
-    """工具 4：代码执行器（07 §4.5 工具 4、红线 4）——同比/环比/负债率/毛利率统一在此计算。
+    """工具 4：代码执行器（S2-infra.md §4.5 工具 4、红线 4）——同比/环比/负债率/毛利率统一在此计算。
 
     返回 `{kind, value, unit: "%", formula, inputs}`；分母为 0 抛 `ToolExecutionError`（不让模型算）。
     """
@@ -385,7 +385,7 @@ def calculate_metric_tool(args: CalculateMetricArgs, ctx: ToolContext) -> ToolPa
 
 
 def ask_clarify_tool(args: AskClarifyArgs, ctx: ToolContext) -> ToolPayload:
-    """工具 5：澄清工具（04 §4.1 / 03 §3.2 clarify 节点；结构化问题 + 选项返回前端）。"""
+    """工具 5：澄清工具（S4-intent-memory-context.md §4.1 / S3-vertical-slice.md §3.2 clarify 节点；结构化问题 + 选项返回前端）。"""
     return ToolPayload(
         data={"question": args.question, "options": list(args.options)},
         source="规则",
@@ -402,10 +402,10 @@ def _intents_for(tool_name: str) -> tuple[str, ...]:
 def build_default_registry() -> ToolRegistry:
     """构造内置 5 工具注册表（JSON Schema 由参数模型生成；顺序按 name 稳定，红线 11）。
 
-    缓存口径（07 §4.5 步骤 5）：
+    缓存口径（S2-infra.md §4.5 步骤 5）：
     - `fetch_market_sentiment` TTL 60s；
     - `query_financial_db` TTL 10min（600s）；
-    - `search_financial_docs` TTL 5min（结果缓存口径 11 §4.9）；
+    - `search_financial_docs` TTL 5min（结果缓存口径 S2-infra.md §4.9）；
     - `calculate_metric` / `ask_clarify` 不缓存（纯函数 / 交互）。
     """
     registry = ToolRegistry()

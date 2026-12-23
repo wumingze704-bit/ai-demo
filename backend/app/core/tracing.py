@@ -1,16 +1,16 @@
-"""全链路可观测（契约：design/docs/10-observability.md §4.8、15-api-sse-env.md §7.2、16-redlines.md 红线 8）。
+"""全链路可观测（契约：design/docs/S2-infra.md §4.8、contracts.md §7.2、contracts.md 红线 8）。
 
 职责：
 - `trace_id` 生成 / 透传：优先沿用入站 `X-Trace-Id`（`app.dependencies` 已写入 contextvar），
   缺失时 `uuid4().hex` 新建 —— 保证“每个请求必有 trace_id”；
 - 统一节点埋点：`Tracer.emit` / `node_wrapper(name)` 记录
   `{node, status, model, latency_ms, prompt_tokens, completion_tokens, retry, error, payload_summary}`；
-- 落库 `trace_events`（13-data-model.md §5.1 + 10 §4.8 的 `payload_summary` 列）；
+- 落库 `trace_events`（contracts.md §5.1 + S2-infra.md §4.8 的 `payload_summary` 列）；
 - 回放：`fetch_trace_events(trace_id)` 按 id 顺序返回（供 `GET /api/trace/{trace_id}`）；
-- SSE `trace` 事件体构造（15 §7.2：`{type, trace_id, node, status, model, source, latency_ms, tokens, prefix_hash}`）。
+- SSE `trace` 事件体构造（contracts.md §7.2：`{type, trace_id, node, status, model, source, latency_ms, tokens, prefix_hash}`）。
 
 安全 / 降级：
-- 12-security.md §4.11：`payload_summary` 不落 API Key、不落完整 prompt 原文 —— 只存
+- S2-infra.md §4.11：`payload_summary` 不落 API Key、不落完整 prompt 原文 —— 只存
   `{hash, chars, preview(脱敏截断), source, prefix_hash}`；`redact_text` 统一抹掉疑似密钥；
 - 红线 10：埋点写库失败只告警（`logger.warning`），**绝不阻塞业务请求**。
 """
@@ -39,7 +39,7 @@ EVENT_DONE = "done"
 EVENT_ERROR = "error"
 EVENT_SKIPPED = "skipped"
 
-# payload_summary 的预览长度上限：只留“可辨认摘要”，不落完整 prompt（12 §4.11）
+# payload_summary 的预览长度上限：只留“可辨认摘要”，不落完整 prompt（S2-infra.md §4.11）
 PREVIEW_MAX_CHARS = 80
 # 摘要里需要脱敏的键名（密钥 / 口令类）——命中时值替换为 ***（红线 1）
 _SENSITIVE_KEY_HINTS = ("key", "secret", "token", "password", "passwd", "authorization", "credential")
@@ -62,7 +62,7 @@ def now_iso() -> str:
 
 
 def redact_text(text: str) -> str:
-    """抹掉文本中疑似密钥 / Bearer token / `api_key=...` 片段（红线 1、12 §4.11）。"""
+    """抹掉文本中疑似密钥 / Bearer token / `api_key=...` 片段（红线 1、S2-infra.md §4.11）。"""
     cleaned = str(text)
     for pattern in _SECRET_PATTERNS:
         # 用固定占位符替换，保留上下文结构但不暴露任何真实值
@@ -79,7 +79,7 @@ def _canonical_json(value: Any) -> str:
 
 
 def payload_hash(value: Any) -> str:
-    """输入 / 输出摘要 hash（sha1 hex）：只暴露摘要指纹，不落原文（10 §4.8 input_hash）。"""
+    """输入 / 输出摘要 hash（sha1 hex）：只暴露摘要指纹，不落原文（S2-infra.md §4.8 input_hash）。"""
     return hashlib.sha1(_canonical_json(value).encode("utf-8")).hexdigest()
 
 
@@ -107,7 +107,7 @@ def summarize_payload(
     max_preview: int = PREVIEW_MAX_CHARS,
     extra: dict[str, Any] | None = None,
 ) -> str:
-    """生成脱敏摘要 JSON：`{hash, chars, preview, ...extra}`（10 §4.8、12 §4.11）。
+    """生成脱敏摘要 JSON：`{hash, chars, preview, ...extra}`（S2-infra.md §4.8、S2-infra.md §4.11）。
 
     - 不落完整 prompt / 完整响应：只存 sha1 摘要 + 长度 + 截断且脱敏后的预览；
     - `extra` 用于附加可公开字段（如 `source`、`prefix_hash`、`purpose`），同样经过脱敏。
@@ -147,7 +147,7 @@ def resolve_trace_id(trace_id: str | None = None) -> str:
 
 @dataclass
 class TraceEvent:
-    """`trace_events` 一行的事件对象（13 §5.1 列 + 10 §4.8 的 payload_summary）。"""
+    """`trace_events` 一行的事件对象（contracts.md §5.1 列 + S2-infra.md §4.8 的 payload_summary）。"""
 
     trace_id: str
     thread_id: str | None = None
@@ -176,7 +176,7 @@ class TraceEvent:
         source: str | None = None,
         prefix_hash: str | None = None,
     ) -> dict[str, Any]:
-        """转成 15 §7.2 的 `trace` SSE 事件体（字段名逐字对齐，前端右栏直接消费）。"""
+        """转成 contracts.md §7.2 的 `trace` SSE 事件体（字段名逐字对齐，前端右栏直接消费）。"""
         summary = _parse_summary(self.payload_summary)
         # source / prefix_hash 优先用显式入参，其次从 payload_summary 里恢复（落库后仍可还原）
         effective_source = source if source is not None else summary.get("source")
@@ -196,7 +196,7 @@ class TraceEvent:
 
 
 class TraceStore:
-    """`trace_events` 读写（写用独立 write 连接；读用只读连接——红线 2 / 10 §4.8）。"""
+    """`trace_events` 读写（写用独立 write 连接；读用只读连接——红线 2 / S2-infra.md §4.8）。"""
 
     def __init__(self, db_path: Path | str | None = None) -> None:
         self.db_path = db_path
@@ -237,7 +237,7 @@ class TraceStore:
                 conn.close()
 
     def fetch(self, trace_id: str) -> list[dict[str, Any]]:
-        """按 trace_id 回放全部事件（按 id 升序；15 §7.1 `GET /api/trace/{trace_id}`）。"""
+        """按 trace_id 回放全部事件（按 id 升序；contracts.md §7.1 `GET /api/trace/{trace_id}`）。"""
         conn = None
         try:
             conn = sqlite_db.connect_readonly(self.db_path)
@@ -286,9 +286,9 @@ def _safe_input(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
 class Tracer:
     """一次请求 / 一个节点的埋点写入器（可带 SSE sink 实时推送 `trace` 事件）。
 
-    - `emit(...)`：写 `trace_events` 并触发 `sink(sse_event_dict)`（W3 的 SSE 路由用它实时推右栏）；
+    - `emit(...)`：写 `trace_events` 并触发 `sink(sse_event_dict)`（S3 的 SSE 路由用它实时推右栏）；
     - `node_wrapper(name)`：装饰同步 / 异步节点函数，自动记录 start / done / error 与耗时、输入输出摘要；
-    - `source` / `prefix_hash` 写进 `payload_summary`，回放时仍能还原 SSE `trace` 事件（15 §7.2）。
+    - `source` / `prefix_hash` 写进 `payload_summary`，回放时仍能还原 SSE `trace` 事件（contracts.md §7.2）。
     """
 
     def __init__(
@@ -364,7 +364,7 @@ class Tracer:
 
 
     def node_wrapper(self, name: str, *, source: str | None = None, prefix_hash: str | None = None):
-        """节点埋点装饰器（10 §4.8 `node_wrapper(name)`；同时支持同步与 async 节点函数）。
+        """节点埋点装饰器（S2-infra.md §4.8 `node_wrapper(name)`；同时支持同步与 async 节点函数）。
 
         行为：进入前记 `start`（payload=入参摘要），正常返回记 `done`（payload=返回值摘要），
         抛异常记 `error` 后原样抛出；耗时统一 `latency_ms`（毫秒）。
@@ -470,7 +470,7 @@ class Tracer:
 
 
 # ---------------------------------------------------------------------------
-# 模块级便捷函数（W3 节点 / 路由 / 测试可直接用；自动取当前请求 trace_id）
+# 模块级便捷函数（S3 节点 / 路由 / 测试可直接用；自动取当前请求 trace_id）
 # ---------------------------------------------------------------------------
 def node_wrapper(
     name: str,
@@ -534,7 +534,7 @@ def make_sse_trace_event(
     tokens: int | None = None,
     prefix_hash: str | None = None,
 ) -> dict[str, Any]:
-    """直接构造 15 §7.2 的 `trace` SSE 事件体（字段与 `SSETraceEvent` 逐字对齐）。
+    """直接构造 contracts.md §7.2 的 `trace` SSE 事件体（字段与 `SSETraceEvent` 逐字对齐）。
 
     用于节点只推 SSE 不落库的轻量场景；落库场景优先用 `TraceEvent.to_sse_trace_event()`。
     """

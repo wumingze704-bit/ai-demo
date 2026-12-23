@@ -1,9 +1,9 @@
-"""结果缓存 / 指标缓存（契约：design/docs/11-resilience-idempotency.md §4.9、04-intent-routing.md §4.1、15 §八）。
+"""结果缓存 / 指标缓存（契约：design/docs/S2-infra.md §4.9、S4-intent-memory-context.md §4.1、contracts.md §八）。
 
 - 结果缓存 TTL 5 分钟（`RESULT_TTL_S=300`）：简单意图 / 查询结果缓存，命中时 trace `source="缓存"`；
 - 指标缓存 TTL 10 分钟（`METRIC_TTL_S=600`）：常用指标（SQLite 查询结果）缓存；
 - `REDIS_URL` 存在且可用则用 Redis，否则**回退内存**；Redis 运行期出错也自动回退内存（红线 10，不白屏 / 不裸 500）；
-- 缓存 key 统一 `sha1(稳定 JSON)`：不把原始 query / 凭据明文写进 key（红线 1 / 12 §4.11）；
+- 缓存 key 统一 `sha1(稳定 JSON)`：不把原始 query / 凭据明文写进 key（红线 1 / S2-infra.md §4.11）；
 - 单机 demo 默认内存实现（线程安全，`clock` 可注入便于测试 TTL）。
 """
 
@@ -18,7 +18,7 @@ from typing import Any, Callable, Protocol, Sequence, runtime_checkable
 
 logger = logging.getLogger(__name__)
 
-# T2-03 / 04 §4.1：结果缓存 5min；指标缓存 10min（TTL 5–10min）
+# T2-03 / S4-intent-memory-context.md §4.1：结果缓存 5min；指标缓存 10min（TTL 5–10min）
 RESULT_TTL_S = 300
 METRIC_TTL_S = 600
 # Redis 连接/读写超时（秒）：不可达时快速失败回退内存，不能拖慢主链路（红线 10）
@@ -215,7 +215,7 @@ def make_cache_key(*parts: Any) -> str:
 
 
 def result_cache_key(user_id: str, query: str, slots: dict[str, Any] | None = None) -> str:
-    """L1 结果缓存 key：`hash(user_id + normalized_query + slots)`（04 §4.1 缓存口径）。"""
+    """L1 结果缓存 key：`hash(user_id + normalized_query + slots)`（S4-intent-memory-context.md §4.1 缓存口径）。"""
     normalized = " ".join((query or "").split()).lower()
     return make_cache_key("result", user_id, normalized, slots or {})
 
@@ -299,7 +299,7 @@ def result_cache(
     *,
     clock: Callable[[], float] | None = None,
 ) -> Cache:
-    """结果缓存（TTL 5 分钟，命名空间 `result`；04 §4.1 L1）。"""
+    """结果缓存（TTL 5 分钟，命名空间 `result`；S4-intent-memory-context.md §4.1 L1）。"""
     return Cache(store, namespace="result", default_ttl=RESULT_TTL_S, clock=clock)
 
 
@@ -308,7 +308,7 @@ def metric_cache(
     *,
     clock: Callable[[], float] | None = None,
 ) -> Cache:
-    """指标缓存（TTL 10 分钟，命名空间 `metric`；04 §4.1 L2）。"""
+    """指标缓存（TTL 10 分钟，命名空间 `metric`；S4-intent-memory-context.md §4.1 L2）。"""
     return Cache(store, namespace="metric", default_ttl=METRIC_TTL_S, clock=clock)
 
 

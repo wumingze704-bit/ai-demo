@@ -1,7 +1,7 @@
 """T1-07 验证：在线检索（query 改写 / 多路召回 / RRF / Rerank 阈值 / 无依据兜底 / citation 封装 / 降级）。
 
 对应 DoD（TASKS.md T1-07）：给定 query 能召回期望片段并带 citation；低分时返回空并 `rag_hit=false`。
-契约：06-rag.md §4.4 在线步骤 1–8、15-api-sse-env.md §7.2（citation 事件）、16-redlines.md 红线 6/10、DI-001。
+契约：S1-rag.md §4.4 在线步骤 1–8、contracts.md §7.2（citation 事件）、contracts.md 红线 6/10、DI-001。
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def test_retrieve_returns_expected_chunk_with_citation(rag_env) -> None:
 
     assert result.rag_hit is True
     assert result.fallback_message is None
-    assert 1 <= len(result.citations) <= 5  # Top 3–5（06 §4.4 在线步骤 5）
+    assert 1 <= len(result.citations) <= 5  # Top 3–5（S1-rag.md §4.4 在线步骤 5）
     first = result.citations[0]
     assert first.id == 1
     assert first.source == "300750_2026Q3_report.xlsx"
@@ -87,7 +87,7 @@ def test_retrieve_returns_expected_chunk_with_citation(rag_env) -> None:
     # DI-001：stock_code 槽位有值必带 → 全部命中都属于 300750（不会混入 600519）
     assert all("600519" not in c.source for c in result.citations)
     assert all(c.chunk_id for c in result.citations)  # citation 与 chunk 一一对应（chunk_id 非空）
-    # citation 事件体字段与 15 §7.2 / SSECitationEvent 对齐
+    # citation 事件体字段与 contracts.md §7.2 / SSECitationEvent 对齐
     event = first.to_event_dict()
     assert set(event) == {"type", "id", "source", "page", "section", "snippet", "score"}
     assert event["type"] == "citation"
@@ -122,7 +122,7 @@ def test_low_score_query_returns_empty_and_rag_hit_false(rag_env) -> None:
 
 
 def test_top_k_is_clamped_to_3_5(rag_env) -> None:
-    """06 §4.4 在线步骤 5：最终保留 Top 3–5（传更大 top_k 也不超过 5）。"""
+    """S1-rag.md §4.4 在线步骤 5：最终保留 Top 3–5（传更大 top_k 也不超过 5）。"""
     db_path, store, embedder, _ = rag_env
     with Retriever(db_path=db_path, vector_store=store, embedding_client=embedder) as retriever:
         result = retriever.retrieve("宁德时代 2026Q3 资产负债率", top_k=99)

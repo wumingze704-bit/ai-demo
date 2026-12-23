@@ -1,11 +1,11 @@
 -- ============================================================
 -- SQLite 表结构（14 张表）
--- 契约：design/docs/13-data-model.md §5.1（表名 / 列名逐字对齐）
+-- 契约：design/docs/contracts.md §5.1（表名 / 列名逐字对齐）
 -- 补充对齐：
---   * 06-rag.md §4.4 离线步骤 5/7（documents 版本管理、ingest_tasks 状态）
---   * 10-observability.md §4.8（trace_events 的 payload_summary 埋点字段）
---   * 11-resilience-idempotency.md §4.10（approvals / idempotency 幂等表）
---   * W0 seed_data.py 写入 financial_metrics / documents（列名必须兼容，勿改名）
+--   * S1-rag.md §4.4 离线步骤 5/7（documents 版本管理、ingest_tasks 状态）
+--   * S2-infra.md §4.8（trace_events 的 payload_summary 埋点字段）
+--   * S2-infra.md §4.10（approvals / idempotency 幂等表）
+--   * S0 seed_data.py 写入 financial_metrics / documents（列名必须兼容，勿改名）
 -- 约定：
 --   * 所有时间列为 ISO8601 字符串（UTC，如 2026-10-30T00:00:00+00:00）
 --   * 布尔语义用 INTEGER 0/1（SQLite 无 BOOLEAN 类型；Pydantic 层负责转换）
@@ -24,14 +24,14 @@ CREATE TABLE IF NOT EXISTS financial_metrics (
     unit TEXT NOT NULL,                   -- 单位：亿元 / %
     source_doc_id TEXT                    -- 来源文档 id（指向 documents.doc_id，可空）
 );
--- 联合索引 (stock_code, report_period)：按“代码 + 报告期”查指标必须走索引（13 §5.1、11 §4.9）
+-- 联合索引 (stock_code, report_period)：按“代码 + 报告期”查指标必须走索引（contracts.md §5.1、S2-infra.md §4.9）
 CREATE INDEX IF NOT EXISTS idx_financial_metrics_stock_period
     ON financial_metrics (stock_code, report_period);
 
--- 2) 文档版本管理（06-rag.md 离线步骤 5：同 doc_id 多版本，旧版本 status='inactive'）
+-- 2) 文档版本管理（S1-rag.md §4.4 离线步骤 5：同 doc_id 多版本，旧版本 status='inactive'）
 -- 主键 (doc_id, version)：同一 doc_id 允许多个版本并存，旧版本只改状态不删行（审计可追溯）
 CREATE TABLE IF NOT EXISTS documents (
-    doc_id TEXT NOT NULL,                 -- sha1(file_name)（06 §4.4 离线步骤 5）
+    doc_id TEXT NOT NULL,                 -- sha1(file_name)（S1-rag.md §4.4 离线步骤 5）
     file_name TEXT NOT NULL,
     stock_code TEXT NOT NULL,
     report_period TEXT NOT NULL,
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS rag_documents (
     doc_id TEXT NOT NULL,                 -- 关联 documents.doc_id
     chunk_id TEXT NOT NULL,               -- 全局唯一 chunk 标识（doc_id + version + 序号）
     chunk_text TEXT NOT NULL,             -- chunk 原文（表格为 <financial_table> XML 整体）
-    section TEXT,                         -- 所属章节标题（06 §4.4 离线步骤 4）
+    section TEXT,                         -- 所属章节标题（S1-rag.md §4.4 离线步骤 4）
     page INTEGER,                         -- 页码（PDF 来源；xlsx 记为 1）
     content_hash TEXT NOT NULL,           -- sha1(chunk_text)（06 离线步骤 5：内容未变跳过）
     active INTEGER NOT NULL DEFAULT 1     -- 1=当前版本有效；旧版本置 0
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS conversations (
 CREATE INDEX IF NOT EXISTS idx_conversations_user
     ON conversations (user_id, updated_at);
 
--- 5) 短期记忆原文（05-memory-context.md：5 轮滚动 + 摘要压缩；原文保留审计）
+-- 5) 短期记忆原文（S4-intent-memory-context.md：5 轮滚动 + 摘要压缩；原文保留审计）
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     thread_id TEXT NOT NULL,
@@ -83,11 +83,11 @@ CREATE TABLE IF NOT EXISTS messages (
     compressed INTEGER NOT NULL DEFAULT 0,-- 1=已被短期摘要压缩（原文仍保留）
     created_at TEXT NOT NULL
 );
--- 分页查询按 (thread_id, user_id) 过滤 + id 倒序游标（红线 9 + 15 §7.1 分页不一次全查）
+-- 分页查询按 (thread_id, user_id) 过滤 + id 倒序游标（红线 9 + contracts.md §7.1 分页不一次全查）
 CREATE INDEX IF NOT EXISTS idx_messages_thread_user_id
     ON messages (thread_id, user_id, id);
 
--- 6) 短期记忆摘要（summary_json 结构由 W3 agents/memory.py 定义）
+-- 6) 短期记忆摘要（summary_json 结构由 S3 agents/memory.py 定义）
 CREATE TABLE IF NOT EXISTS memory_summary (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     thread_id TEXT NOT NULL,
@@ -107,23 +107,23 @@ CREATE TABLE IF NOT EXISTS memory_profile (
 );
 
 
--- 8) 全链路埋点（红线 8；10-observability.md §4.8：含 payload_summary 字段）
+-- 8) 全链路埋点（红线 8；S2-infra.md §4.8：含 payload_summary 字段）
 CREATE TABLE IF NOT EXISTS trace_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     trace_id TEXT NOT NULL,
     thread_id TEXT,
     node TEXT,                            -- 节点名（router / financial_agent ...）
     event TEXT,                           -- 事件类型（start / done / error ...）
-    model TEXT,                           -- deepseek-flash / deepseek-pro（未用模型为 NULL）
+    model TEXT,                           -- deepseek-flash / deepseek-v4-pro（未用模型为 NULL）
     latency_ms INTEGER,
     prompt_tokens INTEGER,
     completion_tokens INTEGER,
-    retry INTEGER NOT NULL DEFAULT 0,     -- 重试次数（01 §1.4：最多 2 次）
+    retry INTEGER NOT NULL DEFAULT 0,     -- 重试次数（S2-infra.md §1.4：最多 2 次）
     error TEXT,                           -- 失败原因摘要（不落密钥 / 完整 prompt）
-    payload_summary TEXT,                 -- 输入/输出摘要（10 §4.8；脱敏后写入）
+    payload_summary TEXT,                 -- 输入/输出摘要（S2-infra.md §4.8；脱敏后写入）
     created_at TEXT NOT NULL
 );
--- 按 trace_id 回放（15 §7.1 `GET /api/trace/{trace_id}` 按 id 顺序返回）
+-- 按 trace_id 回放（contracts.md §7.1 `GET /api/trace/{trace_id}` 按 id 顺序返回）
 CREATE INDEX IF NOT EXISTS idx_trace_events_trace
     ON trace_events (trace_id, id);
 
@@ -141,8 +141,8 @@ CREATE TABLE IF NOT EXISTS tool_calls (
 CREATE INDEX IF NOT EXISTS idx_tool_calls_trace
     ON tool_calls (trace_id, id);
 
--- 10) HITL 审批状态（11 §4.10：pending → approved → resumed / rejected → ended / expired）
--- 注意：不加 status CHECK 约束——11 §4.10 的流转描述包含 resumed/ended 等中间态，由 W2 idempotency.py 约束
+-- 10) HITL 审批状态（S2-infra.md §4.10：pending → approved → resumed / rejected → ended / expired）
+-- 注意：不加 status CHECK 约束——S2-infra.md §4.10 的流转描述包含 resumed/ended 等中间态，由 S2 idempotency.py 约束
 CREATE TABLE IF NOT EXISTS approvals (
     action_id TEXT PRIMARY KEY,           -- interrupt 时生成；PK 乐观锁防重复确认
     trace_id TEXT NOT NULL,
@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS approvals (
 CREATE INDEX IF NOT EXISTS idx_approvals_thread
     ON approvals (thread_id, status);
 
--- 11) chat 请求幂等（11 §4.10：TTL 10 分钟；同 request_id 重放/409）
+-- 11) chat 请求幂等（S2-infra.md §4.10：TTL 10 分钟；同 request_id 重放/409）
 CREATE TABLE IF NOT EXISTS idempotency (
     request_id TEXT PRIMARY KEY,          -- 前端 uuid
     user_id TEXT NOT NULL,
@@ -168,9 +168,9 @@ CREATE TABLE IF NOT EXISTS idempotency (
 CREATE INDEX IF NOT EXISTS idx_idempotency_expires
     ON idempotency (expires_at);
 
--- 12) 入库任务幂等 / 审计（06 §4.4 离线步骤 7；11 §4.10 入库任务幂等）
+-- 12) 入库任务幂等 / 审计（S1-rag.md §4.4 离线步骤 7；S2-infra.md §4.10 入库任务幂等）
 CREATE TABLE IF NOT EXISTS ingest_tasks (
-    task_id TEXT PRIMARY KEY,             -- sha1(file_content)+stock_code+report_period（11 §4.10）
+    task_id TEXT PRIMARY KEY,             -- sha1(file_content)+stock_code+report_period（S2-infra.md §4.10）
     file_name TEXT NOT NULL,
     doc_id TEXT NOT NULL,
     version INTEGER NOT NULL,
@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS feedback (
 CREATE INDEX IF NOT EXISTS idx_feedback_trace
     ON feedback (trace_id, id);
 
--- 14) 评测结果（17-eval.md §10.3：每次 run_eval 写一批）
+-- 14) 评测结果（S7-eval.md §10.3：每次 run_eval 写一批）
 CREATE TABLE IF NOT EXISTS eval_results (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL,

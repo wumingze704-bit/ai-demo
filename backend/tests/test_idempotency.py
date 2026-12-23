@@ -1,7 +1,7 @@
 """T2-07 验证：chat `request_id` 幂等（running→409 / done→重放 / 过期重跑）、approvals 乐观锁（重复 resume 不重复推进）、ingest 幂等辅助。
 
 对应 DoD（TASKS.md T2-07）：重复 resume 不重复推进；重复 chat 重放/409。
-契约：11-resilience-idempotency.md §4.10、13-data-model.md §5.1（approvals / idempotency / ingest_tasks）、15 §7.1（4003/4004）。
+契约：S2-infra.md §4.10、contracts.md §5.1（approvals / idempotency / ingest_tasks）、contracts.md §7.1（4003/4004）。
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def db_path(tmp_path: Path) -> Path:
 # chat 幂等
 # ---------------------------------------------------------------------------
 def test_chat_idempotency_proceed_running_conflict_and_done_replay(db_path: Path) -> None:
-    """11 §4.10：首次 proceed（写 running）；running 期间重复 → conflict(4003)；done 后重复 → replay(replayed=True)。"""
+    """S2-infra.md §4.10：首次 proceed（写 running）；running 期间重复 → conflict(4003)；done 后重复 → replay(replayed=True)。"""
     store = ChatIdempotencyStore(db_path)
     first = store.acquire("req-1", user_id="u1", thread_id="t1", trace_id="tr-1")
     assert first.action == "proceed" and first.record is not None
@@ -116,7 +116,7 @@ def test_chat_idempotency_failed_or_expired_allows_new_run(db_path: Path) -> Non
 # HITL approvals
 # ---------------------------------------------------------------------------
 def test_approval_resume_applied_and_duplicate_does_not_advance_twice(db_path: Path) -> None:
-    """11 §4.10：PK 乐观锁 pending→approved→resumed；重复 resume 返回 duplicate 且 should_advance=False。"""
+    """S2-infra.md §4.10：PK 乐观锁 pending→approved→resumed；重复 resume 返回 duplicate 且 should_advance=False。"""
     store = ApprovalStore(db_path)
     created = store.create(
         "tr-appr",
@@ -135,7 +135,7 @@ def test_approval_resume_applied_and_duplicate_does_not_advance_twice(db_path: P
     assert duplicate.action == "duplicate" and duplicate.should_advance is False
     assert duplicate.status == "approved"
 
-    # W3 恢复 LangGraph 成功后 mark_resumed；之后再次 approve 仍是 duplicate
+    # S3 恢复 LangGraph 成功后 mark_resumed；之后再次 approve 仍是 duplicate
     assert store.mark_resumed(created.action_id) is True
     assert store.get(created.action_id).status == APPROVAL_RESUMED
     after_resumed = store.resume(created.action_id, "approve")
@@ -187,7 +187,7 @@ def test_approval_not_found_thread_mismatch_and_invalid_decision(db_path: Path) 
 
 
 def test_approval_expires_after_ttl_and_expire_stale(db_path: Path) -> None:
-    """11 §4.10：pending 超过 30 分钟 → expired（resume 返回 expired，get 也自动置 expired；expire_stale 批量清理）。"""
+    """S2-infra.md §4.10：pending 超过 30 分钟 → expired（resume 返回 expired，get 也自动置 expired；expire_stale 批量清理）。"""
     clock = FakeDateTimeClock()
     store = ApprovalStore(db_path, clock=clock)
     first = store.create("tr-old", "thread-old")
@@ -208,7 +208,7 @@ def test_approval_expires_after_ttl_and_expire_stale(db_path: Path) -> None:
 
 
 def test_approval_payload_is_sanitized_before_storage(db_path: Path) -> None:
-    """红线 1 / 12 §4.11：payload 中疑似密钥键（api_key/token）落库前脱敏为 ***。"""
+    """红线 1 / S2-infra.md §4.11：payload 中疑似密钥键（api_key/token）落库前脱敏为 ***。"""
     store = ApprovalStore(db_path)
     created = store.create(
         "tr-sec",
@@ -232,7 +232,7 @@ def test_approval_payload_is_sanitized_before_storage(db_path: Path) -> None:
 # ingest 幂等辅助
 # ---------------------------------------------------------------------------
 def test_ingest_task_helpers_and_task_id_consistency(db_path: Path) -> None:
-    """11 §4.10：按 task_id 查 ingest_tasks；`compute_ingest_task_id` 与 W1 `compute_task_id` 同口径。"""
+    """S2-infra.md §4.10：按 task_id 查 ingest_tasks；`compute_ingest_task_id` 与 S1 `compute_task_id` 同口径。"""
     content = b"fake-xlsx-bytes"
     task_id = compute_ingest_task_id(content, "600519", "2026Q3")
     assert task_id == compute_task_id(content, "600519", "2026Q3")

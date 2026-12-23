@@ -1,4 +1,4 @@
-"""向量库访问层（契约：design/docs/13-data-model.md §5.2、01-architecture.md §1.3；红线 10 降级可用）。
+"""向量库访问层（契约：design/docs/contracts.md §5.2、S1-rag.md §1.3；红线 10 降级可用）。
 
 职责：
 - Qdrant local / remote 切换（`QDRANT_MODE`：local=本地目录，remote=HTTP + API Key），客户端 `timeout=5s`；
@@ -7,10 +7,10 @@
     source_file, version, content_hash, active, text(≤1000 字)}；索引 stock_code / report_period / active；
   * `user_memory`：payload = {user_id, kind(profile|fact|summary), text, thread_id, created_at}；
     索引 user_id / kind（检索必带 user_id filter —— 红线 9）；
-- 集合创建时开启标量量化 int8（01 §1.3；与 deploy/qdrant/production.yaml 一致）；
+- 集合创建时开启标量量化 int8（S1-rag.md §1.3；与 deploy/qdrant/production.yaml 一致）；
 - 不可达 / 操作失败统一抛 `VectorStoreUnavailable`（**降级信号**）→ 调用方切本地 BM25 + SQLite 并标注 degraded。
 
-约定：**先 filter（stock_code / report_period / active）再 ANN**（13 §5.2）；本层不做 embedding，向量由调用方传入。
+约定：**先 filter（stock_code / report_period / active）再 ANN**（contracts.md §5.2）；本层不做 embedding，向量由调用方传入。
 """
 
 from __future__ import annotations
@@ -25,13 +25,13 @@ from qdrant_client import QdrantClient, models
 
 logger = logging.getLogger(__name__)
 
-# 集合名（13 §5.2；逐字对齐，勿改名）
+# 集合名（contracts.md §5.2；逐字对齐，勿改名）
 FINANCIAL_DOCS = "financial_docs"
 USER_MEMORY = "user_memory"
-# 可选集合（W6 Tool Search 扩展用；W1 不创建，仅在文档中保留常量避免名字漂移）
+# 可选集合（S8 Tool Search 扩展用；S1 不创建，仅在文档中保留常量避免名字漂移）
 TOOL_REGISTRY = "tool_registry"
 
-# payload.text 截断长度：13 §5.2 “text(≤先截断 1000 字)”——证据句/引用不依赖全文，控制存储与带宽
+# payload.text 截断长度：contracts.md §5.2 “text(≤先截断 1000 字)”——证据句/引用不依赖全文，控制存储与带宽
 PAYLOAD_TEXT_LIMIT = 1000
 
 
@@ -41,7 +41,7 @@ class VectorStoreUnavailable(RuntimeError):
 
 @dataclass(frozen=True)
 class FinancialChunkPoint:
-    """`financial_docs` 的一条待写入 chunk（payload 字段与 13 §5.2 逐字对齐）。"""
+    """`financial_docs` 的一条待写入 chunk（payload 字段与 contracts.md §5.2 逐字对齐）。"""
 
     doc_id: str
     chunk_id: str
@@ -62,7 +62,7 @@ class FinancialChunkPoint:
         return str(uuid.uuid5(uuid.NAMESPACE_URL, self.chunk_id))
 
     def payload(self) -> dict[str, Any]:
-        """payload 字典：字段名与 13 §5.2 一致；text 截断到 1000 字。"""
+        """payload 字典：字段名与 contracts.md §5.2 一致；text 截断到 1000 字。"""
         return {
             "doc_id": self.doc_id,
             "chunk_id": self.chunk_id,
@@ -74,7 +74,7 @@ class FinancialChunkPoint:
             "version": self.version,
             "content_hash": self.content_hash,
             "active": bool(self.active),
-            "text": self.text[:PAYLOAD_TEXT_LIMIT],  # 13 §5.2：text ≤ 1000 字
+            "text": self.text[:PAYLOAD_TEXT_LIMIT],  # contracts.md §5.2：text ≤ 1000 字
         }
 
 
@@ -122,7 +122,7 @@ class VectorStore:
         timeout_s: int | float = 5,
         dim: int = 1024,
     ) -> None:
-        """构造参数与 15-api-sse-env.md §八 对应（QDRANT_MODE / QDRANT_PATH / QDRANT_URL / QDRANT_API_KEY / QDRANT_TIMEOUT_S / EMBEDDING_DIM）。
+        """构造参数与 contracts.md §八 对应（QDRANT_MODE / QDRANT_PATH / QDRANT_URL / QDRANT_API_KEY / QDRANT_TIMEOUT_S / EMBEDDING_DIM）。
 
         - `mode="local"`：`path` 为本地存储目录（缺省 `backend/data/qdrant`）；
         - `mode="remote"`：`url` + `api_key` 必填（缺失直接抛 `VectorStoreUnavailable`——不静默连空地址）。
@@ -165,7 +165,7 @@ class VectorStore:
             return self._client
         try:
             if self.mode == "local":
-                # local 模式：本地目录（Demo 默认，01 §1.3）；目录不存在时先创建
+                # local 模式：本地目录（Demo 默认，S1-rag.md §1.3）；目录不存在时先创建
                 self.path.mkdir(parents=True, exist_ok=True)
                 client = QdrantClient(path=str(self.path), timeout=self.timeout_s)
             else:
@@ -175,7 +175,7 @@ class VectorStore:
                 client = QdrantClient(
                     url=self.url,
                     api_key=self._api_key or None,  # 空串视为无鉴权（本地反代场景）
-                    timeout=self.timeout_s,         # 01 §1.3：远程超时 5s
+                    timeout=self.timeout_s,         # S1-rag.md §1.3：远程超时 5s
                 )
             # 触发一次真实请求验证连通性（remote 不可达在这里就失败 → 快速降级）
             client.get_collections()
@@ -209,7 +209,7 @@ class VectorStore:
             return False
 
     # ------------------------------------------------------------------
-    # 集合与索引（13 §5.2）
+    # 集合与索引（contracts.md §5.2）
     # ------------------------------------------------------------------
     def list_collections(self) -> list[str]:
         """当前 Qdrant 实例里的集合名列表（健康检查 / 测试断言用）；不可达抛 `VectorStoreUnavailable`。"""
@@ -228,7 +228,7 @@ class VectorStore:
                 client.create_collection(
                     collection_name=FINANCIAL_DOCS,
                     vectors_config=models.VectorParams(size=self.dim, distance=models.Distance.COSINE),
-                    quantization_config=self._scalar_quantization(),  # 01 §1.3：int8 标量量化
+                    quantization_config=self._scalar_quantization(),  # S1-rag.md §1.3：int8 标量量化
                 )
             if USER_MEMORY not in existing:
                 client.create_collection(
@@ -236,10 +236,10 @@ class VectorStore:
                     vectors_config=models.VectorParams(size=self.dim, distance=models.Distance.COSINE),
                     quantization_config=self._scalar_quantization(),
                 )
-            # payload 索引（用于 filter 加速；13 §5.2）
+            # payload 索引（用于 filter 加速；contracts.md §5.2）
             self._create_index(client, FINANCIAL_DOCS, "stock_code", models.PayloadSchemaType.KEYWORD)
             self._create_index(client, FINANCIAL_DOCS, "report_period", models.PayloadSchemaType.KEYWORD)
-            # active 是布尔字段：用 BOOL 索引（13 §5.2 写“active 的 keyword 索引”，意图是 filter 加速；
+            # active 是布尔字段：用 BOOL 索引（contracts.md §5.2 写“active 的 keyword 索引”，意图是 filter 加速；
             # keyword 索引只对字符串生效，布尔字段要用 BOOL 索引才能真正加速）
             self._create_index(client, FINANCIAL_DOCS, "active", models.PayloadSchemaType.BOOL)
             self._create_index(client, FINANCIAL_DOCS, "doc_id", models.PayloadSchemaType.KEYWORD)
@@ -253,7 +253,7 @@ class VectorStore:
 
     @staticmethod
     def _scalar_quantization() -> models.ScalarQuantization:
-        """int8 标量量化配置（01 §1.3 / 13 §5.2：集合创建时 scalar_quantization）。"""
+        """int8 标量量化配置（S1-rag.md §1.3 / contracts.md §5.2：集合创建时 scalar_quantization）。"""
         return models.ScalarQuantization(
             scalar=models.ScalarQuantizationConfig(
                 type=models.ScalarType.INT8,
@@ -303,7 +303,7 @@ class VectorStore:
         return len(points)
 
     def mark_doc_version_inactive(self, doc_id: str, keep_version: int) -> None:
-        """把同一 doc_id 的旧版本（version < keep_version）payload 标记 `active=false`（06 §4.4 离线步骤 5）。"""
+        """把同一 doc_id 的旧版本（version < keep_version）payload 标记 `active=false`（S1-rag.md §4.4 离线步骤 5）。"""
         self.ensure_collections()
         client = self._connect()
         selector = models.Filter(
@@ -329,9 +329,9 @@ class VectorStore:
         active: bool | None = True,
         doc_id: str | None = None,
     ) -> list[VectorHit]:
-        """向量检索 financial_docs（06 §4.4 在线步骤 3：top_k=20、score_threshold≈0.2）。
+        """向量检索 financial_docs（S1-rag.md §4.4 在线步骤 3：top_k=20、score_threshold≈0.2）。
 
-        **先 filter 再 ANN**（13 §5.2）：`active` 默认必带（只检索当前有效版本）；`stock_code` / `report_period`
+        **先 filter 再 ANN**（contracts.md §5.2）：`active` 默认必带（只检索当前有效版本）；`stock_code` / `report_period`
         有值才加（DI-001 口径：槽位有值必带，缺省不强行过滤）；`doc_id` 供单文档调试/评测使用。
         不可达或失败 → 抛 `VectorStoreUnavailable`（调用方降级到本地 BM25）。
         """
@@ -376,7 +376,7 @@ class VectorStore:
 def default_vector_store() -> VectorStore:
     """按 `.env` / 环境变量构造 VectorStore；无 `.env`（必填项缺失）时退回 local 默认配置。
 
-    为什么容错：W1 的 `scripts/ingest_docs.py` / 本地单测在未配置密钥时也要能跑通 local 模式（红线 10 降级可用）。
+    为什么容错：S1 的 `scripts/ingest_docs.py` / 本地单测在未配置密钥时也要能跑通 local 模式（红线 10 降级可用）。
     """
     from app.config import Settings, SettingsError, get_settings
 

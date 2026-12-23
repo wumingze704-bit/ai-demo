@@ -1,19 +1,19 @@
-"""示例数据生成脚本（T0-07；契约：13-data-model.md §5.1、17-eval.md §10.1、01-architecture.md §1.2）。
+"""示例数据生成脚本（T0-07；契约：contracts.md §5.1、S7-eval.md §10.1、S0-foundation.md §1.2）。
 
 产出（默认写到 `backend/data/`，与运行目录无关）：
 - `backend/data/seed.sqlite`：`financial_metrics`（2 家公司 × 2 期 × 10 个指标 = 40 行）、
-  `documents`（4 份样例 × xlsx/pdf = 8 行）；`rag_documents` 表随 schema 建好但留空（W1 ingest 填充）。
+  `documents`（4 份样例 × xlsx/pdf = 8 行）；`rag_documents` 表随 schema 建好但留空（S1 ingest 填充）。
 - `backend/data/seed/{stock_code}_{period}_report.xlsx|pdf`：8 个样例文件（含合并单元格/多级表头/页码噪声，
-  用于 W1 parser 与 chunker 的样例输入）。
+  用于 S1 parser 与 chunker 的样例输入）。
 - `backend/data/sentiment_mock.json`：舆情 mock 数据，`normal`（正常）/ `high_risk`（高风险）两场景。
 
 约定（重要）：
 - 全部为 **mock 示例数据**，非真实财报/行情，不构成投资建议。
 - 2 家公司：`600519 贵州茅台`（正常样例）、`300750 宁德时代`（**高风险样例：2026Q3 资产负债率 85.0%**，
-  对应 `17-eval.md` g12 的 HITL interrupt 演示）；2 期：`2026Q2`、`2026Q3`（最新）。
+  对应 `S7-eval.md` g12 的 HITL interrupt 演示）；2 期：`2026Q2`、`2026Q3`（最新）。
 - 可重复执行：每次重建 `seed.sqlite` 并覆盖样例文件，不报错、不产生重复行。
-- 表 DDL：若 `backend/app/db/schema.sql` 已存在（W1 落地后）则执行它；否则用本脚本内置的
-  3 张表 fallback DDL（列名与 13-data-model.md §5.1 一致）。
+- 表 DDL：若 `backend/app/db/schema.sql` 已存在（S1 落地后）则执行它；否则用本脚本内置的
+  3 张表 fallback DDL（列名与 contracts.md §5.1 一致）。
 
 用法（在 `backend/` 目录下）：
     python -m app.scripts.seed_data
@@ -40,7 +40,7 @@ if __package__ in (None, ""):
 # 全部路径从 __file__ 反推，保证从任何 cwd 运行都写到同一处（不受 cwd 影响）。
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BACKEND_DIR / "data"                                # 默认输出目录（测试里传 tmp_path 覆盖）
-SCHEMA_FILE = BACKEND_DIR / "app" / "db" / "schema.sql"        # W1 落地后的 14 表完整 schema（优先执行）
+SCHEMA_FILE = BACKEND_DIR / "app" / "db" / "schema.sql"        # S1 落地后的 14 表完整 schema（优先执行）
 
 # 固定时间戳：保证重复执行生成的数据完全一致（documents.created_at 不随运行时间漂移）
 SEED_CREATED_AT = "2026-10-30T00:00:00+00:00"
@@ -58,7 +58,7 @@ class Company:
 
 
 # 2 家公司的选择与 DI-002 对齐：600519 贵州茅台（正常样例）+ 300750 宁德时代（高风险样例），
-# 与 17-eval.md §10.1 的 g01/g02/g03/g04/g09/g12 用到的标的保持一致。
+# 与 S7-eval.md §10.1 的 g01/g02/g03/g04/g09/g12 用到的标的保持一致。
 COMPANIES: tuple[Company, ...] = (
     Company(stock_code="600519", stock_name="贵州茅台", short_name="茅台"),
     Company(stock_code="300750", stock_name="宁德时代", short_name="宁德时代"),
@@ -121,7 +121,7 @@ METRICS: dict[tuple[str, str], dict[str, float]] = {
 }
 
 # 经营情况讨论与风险提示（写进 xlsx/pdf 正文段落）：
-# - 给 W1 的 parser / chunker 提供“非表格正文”语料；
+# - 给 S1 的 parser / chunker 提供“非表格正文”语料；
 # - 300750 的段落与 METRICS 对齐（写明 85.0% 高负债），供 RAG 召回与风险话术使用；
 # - 600519 用正常口径，作为正常对照样例。
 NARRATIVES: dict[str, dict[str, object]] = {
@@ -141,12 +141,12 @@ NARRATIVES: dict[str, dict[str, object]] = {
     },
 }
 
-# 合规要求：即使示例文件也必须带免责声明（09-streaming-compliance.md；红线 7 的免责声明保留）
+# 合规要求：即使示例文件也必须带免责声明（S2-infra.md §4.7；红线 7 的免责声明保留）
 DISCLAIMER = "免责声明：本文件为示例数据（mock），仅用于 Demo 与评测，不构成任何投资建议。"
 
-# 仅在 W1 的 db/schema.sql 尚未落地时使用（列名与 13-data-model.md §5.1 一致）。
-# 为什么只建 3 张表：W0 只有 seed 需要写入 financial_metrics / documents（rag_documents 建空表给 W1 ingest 用）；
-# 其余 11 张表（messages / trace_events / approvals 等）由 W1 的 schema.sql 统一建，避免两处 DDL 漂移。
+# 仅在 S1 的 db/schema.sql 尚未落地时使用（列名与 contracts.md §5.1 一致）。
+# 为什么只建 3 张表：S0 只有 seed 需要写入 financial_metrics / documents（rag_documents 建空表给 S1 ingest 用）；
+# 其余 11 张表（messages / trace_events / approvals 等）由 S1 的 schema.sql 统一建，避免两处 DDL 漂移。
 FALLBACK_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS financial_metrics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,11 +159,11 @@ CREATE TABLE IF NOT EXISTS financial_metrics (
     unit TEXT NOT NULL,
     source_doc_id TEXT
 );
--- 联合索引 (stock_code, report_period)：W1 query_financial_db 按“代码 + 报告期”查指标必须走它（13 §5.1 / 红线 2）
+-- 联合索引 (stock_code, report_period)：S1 query_financial_db 按“代码 + 报告期”查指标必须走它（contracts.md §5.1 / 红线 2）
 CREATE INDEX IF NOT EXISTS idx_financial_metrics_stock_period
     ON financial_metrics (stock_code, report_period);
 
--- 文档版本管理：同一 doc_id 多版本时旧版本 status='inactive'（06-rag.md 离线步骤 5）
+-- 文档版本管理：同一 doc_id 多版本时旧版本 status='inactive'（S1-rag.md §4.4 离线步骤 5）
 CREATE TABLE IF NOT EXISTS documents (
     doc_id TEXT PRIMARY KEY,
     file_name TEXT NOT NULL,
@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS documents (
     created_at TEXT NOT NULL
 );
 
--- BM25 语料 + 审计（与 Qdrant financial_docs payload 对齐）；W0 只建表不写数据，W1 ingest 填充
+-- BM25 语料 + 审计（与 Qdrant financial_docs payload 对齐）；S0 只建表不写数据，S1 ingest 填充
 CREATE TABLE IF NOT EXISTS rag_documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     doc_id TEXT NOT NULL,
@@ -191,8 +191,8 @@ CREATE TABLE IF NOT EXISTS rag_documents (
 def write_financial_xlsx(company: Company, period: str, metrics: dict[str, float], path: Path) -> None:
     """生成样例 xlsx：合并单元格 + 多级表头 + 页眉/页码噪声 + 经营讨论段落。
 
-    为什么故意做得“不规整”：W1 的 `rag/parser.py` 必须能处理合并单元格 / 多级表头 / 页眉页码噪声
-    （06-rag.md §4.4 离线步骤 1–2、红线 3），这些样例就是它的回归输入。
+    为什么故意做得“不规整”：S1 的 `rag/parser.py` 必须能处理合并单元格 / 多级表头 / 页眉页码噪声
+    （S1-rag.md §4.4 离线步骤 1–2、红线 3），这些样例就是它的回归输入。
     """
     # 延迟导入：openpyxl 只在真正生成文件时才需要，避免 import 本模块（如被测试/工具引用）就加载重依赖
     from openpyxl import Workbook
@@ -201,7 +201,7 @@ def write_financial_xlsx(company: Company, period: str, metrics: dict[str, float
     wb = Workbook()
     ws = wb.active
     ws.title = "主要财务指标"
-    # 页眉噪声：居中写一行“示例数据 · 仅供演示”，W1 parser 需能去掉
+    # 页眉噪声：居中写一行“示例数据 · 仅供演示”，S1 parser 需能去掉
     ws.oddHeader.center.text = "示例数据 · 仅供演示"
 
     # 标题行：A1:F1 横向合并（parser 不能把合并标题当表头）
@@ -233,7 +233,7 @@ def write_financial_xlsx(company: Company, period: str, metrics: dict[str, float
         ws.cell(row=row, column=6, value=METRIC_NOTES.get(key, ""))
         row += 1
 
-    # 噪声行（W1 parser 需要去掉页码 / 页眉类噪声）：单独占一行 + 留一空行
+    # 噪声行（S1 parser 需要去掉页码 / 页眉类噪声）：单独占一行 + 留一空行
     ws.cell(row=row, column=1, value="第 1 页 共 1 页")
     ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
     row += 2
@@ -252,7 +252,7 @@ def write_financial_xlsx(company: Company, period: str, metrics: dict[str, float
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
         row += 1
     row += 1
-    # 风险提示 + 免责声明：合规必备（09-streaming-compliance.md）
+    # 风险提示 + 免责声明：合规必备（S2-infra.md §4.7）
     ws.cell(row=row, column=1, value="风险提示").font = Font(bold=True)
     ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
     row += 1
@@ -302,7 +302,7 @@ def write_financial_pdf(company: Company, period: str, metrics: dict[str, float]
     h2_style = ParagraphStyle("zh_h2", fontName=font, fontSize=12, leading=18, wordWrap="CJK", spaceBefore=8, spaceAfter=4)
 
     def _on_page(canvas: object, doc: object) -> None:
-        """页眉 + 页码（噪声）：刻意画在每页，W1 parser 需能把它们过滤掉（06 §4.4 离线步骤 2）。"""
+        """页眉 + 页码（噪声）：刻意画在每页，S1 parser 需能把它们过滤掉（S1-rag.md §4.4 离线步骤 2）。"""
         canvas.saveState()  # type: ignore[attr-defined]
         canvas.setFont(font, 9)  # type: ignore[attr-defined]
         canvas.drawString(20 * mm, A4[1] - 12 * mm, "示例数据 · 仅供演示（mock）")  # type: ignore[attr-defined]
@@ -367,7 +367,7 @@ def _sentiment_item(
     kind: str, title: str, summary: str, sentiment: str,
     window: str, published_at: str, source: str,
 ) -> dict[str, str]:
-    """构造一条舆情条目；字段对应 `fetch_market_sentiment` 返回的 items（07-tools.md §4.5 工具 3）。"""
+    """构造一条舆情条目；字段对应 `fetch_market_sentiment` 返回的 items（S2-infra.md §4.5 工具 3）。"""
     return {
         "type": kind,                # announcement / capital_flow / news（异动/资金流/公告摘要）
         "title": title,
@@ -375,7 +375,7 @@ def _sentiment_item(
         "sentiment": sentiment,      # positive / neutral / negative（risk_check 规则用）
         "window": window,            # 1d / 7d / 30d（对应工具参数 window，可按时间窗过滤）
         "published_at": published_at,
-        "source": source,            # 11 §4.5：舆情结果必须带 source（断言“含 source”）
+        "source": source,            # S2-infra.md §4.5：舆情结果必须带 source（断言“含 source”）
     }
 
 
@@ -383,7 +383,7 @@ def _sentiment_entry(
     company: Company, scenario: str, items: list[dict[str, str]],
     confidence: float, risk_flags: list[str] | None = None,
 ) -> dict[str, object]:
-    """构造某公司某场景的舆情结果：结构与 03-graph.md §3.1 `sentiment_evidence` 对齐（items/sources/confidence/degraded）。"""
+    """构造某公司某场景的舆情结果：结构与 S3-vertical-slice.md §3.1 `sentiment_evidence` 对齐（items/sources/confidence/degraded）。"""
     # sources 去重 + 排序：保证 JSON 输出稳定（便于 diff / 断言“含 source”）
     sources = sorted({item["source"] for item in items})
     return {
@@ -392,7 +392,7 @@ def _sentiment_entry(
         "scenario": scenario,          # normal / high_risk（调用方按场景选读）
         "items": items,
         "sources": sources,
-        "confidence": confidence,      # 0~1；≥0.75 才认为可信（04 §4.1 同一阈值口径）
+        "confidence": confidence,      # 0~1；≥0.75 才认为可信（S4-intent-memory-context.md §4.1 同一阈值口径）
         "degraded": False,             # mock 模式不降级（真实 API 不可用时才置 True，红线 10）
         "risk_flags": risk_flags or [],# 如 high_debt / major_negative_news（risk_check → HITL 依据）
     }
@@ -404,7 +404,7 @@ def build_sentiment_mock() -> dict[str, object]:
     用途：
     - `normal`：常规情绪样例（g03 宁德时代利空查询等）；
     - `high_risk`：负面样例（g12 高风险 interrupt 演示；300750 带 `risk_flags=[high_debt, major_negative_news]`）；
-    - 每家公司两个场景都有条目，方便 W2/W3 通过场景开关做对照测试。
+    - 每家公司两个场景都有条目，方便 S2/S3 通过场景开关做对照测试。
     """
     # —— normal（正常）场景：茅台/宁德时代均以中性/正面条目为主 ——
     maotai_normal = [
@@ -469,8 +469,8 @@ def sha256_file(path: Path) -> str:
 
 
 def _load_schema_sql() -> str:
-    """优先用 W1 的 `app/db/schema.sql`（14 表完整版）；未落地时用内置 3 表 fallback。"""
-    # 单一事实来源：W1 的 schema.sql 是 14 表权威 DDL；它存在时必须优先执行，避免 fallback 与正式 schema 漂移
+    """优先用 S1 的 `app/db/schema.sql`（14 表完整版）；未落地时用内置 3 表 fallback。"""
+    # 单一事实来源：S1 的 schema.sql 是 14 表权威 DDL；它存在时必须优先执行，避免 fallback 与正式 schema 漂移
     if SCHEMA_FILE.exists():
         return SCHEMA_FILE.read_text(encoding="utf-8")
     return FALLBACK_SCHEMA_SQL

@@ -1,14 +1,14 @@
-"""SQLite 访问层（契约：design/docs/13-data-model.md §5.1；红线 2：禁止裸 SQL / 只读连接 / 入参正则）。
+"""SQLite 访问层（契约：design/docs/contracts.md §5.1；红线 2：禁止裸 SQL / 只读连接 / 入参正则）。
 
 职责：
-- 建表：执行同目录 `schema.sql`（14 张表，与 §5.1 逐字对齐）。
+- 建表：执行同目录 `schema.sql`（14 张表，与 contracts.md §5.1 逐字对齐）。
 - 只读连接：`file:<path>?mode=ro` + `PRAGMA query_only=ON`，业务查询（query_financial_db / BM25 重建 / 埋点回放）只走它；
   **红线 2**：只允许参数化预编译查询（`?` 占位），严禁拼接用户输入或执行 LLM 生成的 SQL。
 - 写入连接：独立 write 连接（ingest / 幂等表 / 埋点等写操作，与只读连接分离避免误写）。
 - `query_financial_db`：结构化指标查询——入参先过正则（股票代码 `^\\d{6}$`、报告期 `^\\d{4}(Q[1-4]|H1|FY)$`），
-  再走联合索引 `idx_financial_metrics_stock_period`（11-resilience-idempotency.md §4.9 慢查询优化）。
+  再走联合索引 `idx_financial_metrics_stock_period`（S2-infra.md §4.9 慢查询优化）。
 
-不依赖 `app.config.get_settings()`：W1 的脚本 / 测试在无 `.env` 时也能工作（路径从 `__file__` 反推或用显式入参）。
+不依赖 `app.config.get_settings()`：S1 的脚本 / 测试在无 `.env` 时也能工作（路径从 `__file__` 反推或用显式入参）。
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ from pathlib import Path
 from typing import Sequence
 from urllib.parse import quote
 
-# 复用 W0 schemas 里的正则（单一来源，避免各处手写正则漂移；红线 2）
+# 复用 S0 schemas 里的正则（单一来源，避免各处手写正则漂移；红线 2）
 from app.schemas import REPORT_PERIOD_PATTERN, STOCK_CODE_PATTERN
 
 # 路径基准：本文件 = backend/app/db/sqlite_db.py → parents[2] = backend/
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-# 默认数据库（与 15-api-sse-env.md §八 SQLITE_PATH=./data/seed.sqlite 对齐）
+# 默认数据库（与 contracts.md §八 SQLITE_PATH=./data/seed.sqlite 对齐）
 DEFAULT_DB_PATH = BACKEND_DIR / "data" / "seed.sqlite"
 # 14 表 DDL 文件（相对 __file__，不受 cwd 影响）
 SCHEMA_FILE = Path(__file__).resolve().with_name("schema.sql")
@@ -36,7 +36,7 @@ REPORT_PERIOD_RE = re.compile(REPORT_PERIOD_PATTERN)
 # metric_key 白名单：snake_case 小写字母开头（只允许 [a-z0-9_]）；不满足直接 4001，杜绝注入可能
 METRIC_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
-# 14 张表（13-data-model.md §5.1）——用于建表校验 / 健康检查
+# 14 张表（contracts.md §5.1）——用于建表校验 / 健康检查
 REQUIRED_TABLES: tuple[str, ...] = (
     "financial_metrics",
     "documents",
@@ -60,12 +60,12 @@ class SqliteDbError(RuntimeError):
 
 
 class InvalidQueryParam(ValueError):
-    """入参未通过正则 / 白名单校验（对应 15-api-sse-env.md §7.1 错误码 4001 参数非法）。"""
+    """入参未通过正则 / 白名单校验（对应 contracts.md §7.1 错误码 4001 参数非法）。"""
 
 
 @dataclass(frozen=True)
 class FinancialMetric:
-    """`financial_metrics` 一行（13-data-model.md §5.1）；作为 query_financial_db 的返回元素。"""
+    """`financial_metrics` 一行（contracts.md §5.1）；作为 query_financial_db 的返回元素。"""
 
     stock_code: str
     stock_name: str
@@ -182,7 +182,7 @@ def missing_tables(conn: sqlite3.Connection) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# 结构化查询：query_financial_db（07-tools.md §4.5 工具 1 的底层实现；红线 2）
+# 结构化查询：query_financial_db（S2-infra.md §4.5 工具 1 的底层实现；红线 2）
 # 固定 SQL 片段 + `?` 占位：SQL 文本不随入参变化（sqlite3 可复用预编译语句缓存）
 # ---------------------------------------------------------------------------
 _SELECT_METRIC_COLS = (
@@ -207,7 +207,7 @@ _SQL_REPORT_PERIODS = (
     "SELECT DISTINCT report_period FROM financial_metrics WHERE stock_code = ? ORDER BY report_period"
 )
 # 活跃 chunk 查询（BM25 语料 + 审计）：只取 active=1 的 chunk 与 status='active' 的文档
-# 注意：rag_documents 表无 stock_code/report_period 列（13 §5.1），通过 documents.doc_id 关联取
+# 注意：rag_documents 表无 stock_code/report_period 列（contracts.md §5.1），通过 documents.doc_id 关联取
 _SQL_ACTIVE_CHUNKS = """
 SELECT rd.chunk_id, rd.doc_id, rd.chunk_text, rd.section, rd.page, rd.content_hash,
        d.stock_code, d.report_period, d.file_name AS source_file, d.version
@@ -294,7 +294,7 @@ def list_report_periods(
     conn: sqlite3.Connection | None = None,
     db_path: Path | str | None = None,
 ) -> list[str]:
-    """返回某股票在库中的全部报告期（升序，如 `["2026Q2", "2026Q3"]`）；W2 取最新期/澄清用。"""
+    """返回某股票在库中的全部报告期（升序，如 `["2026Q2", "2026Q3"]`）；S2 取最新期/澄清用。"""
     validate_stock_code(stock_code)
     own_conn = conn is None
     if conn is None:
@@ -318,7 +318,7 @@ def fetch_active_chunks(
 
     - 只返回 `rag_documents.active=1` 且所属 `documents.status='active'` 的 chunk；
     - `stock_code` / `report_period` 为可选过滤（入参同样过正则，拼的是固定 `AND ... = ?` 片段）；
-    - 返回 dict 列表：13 §5.1 字段 + documents 关联出的 stock_code / report_period / source_file / version。
+    - 返回 dict 列表：contracts.md §5.1 字段 + documents 关联出的 stock_code / report_period / source_file / version。
     """
     extra: list[str] = []
     params: list[object] = []
@@ -345,7 +345,7 @@ def fetch_active_chunks(
 
 
 def explain_query_plan(conn: sqlite3.Connection, sql: str, params: Sequence[object] = ()) -> list[str]:
-    """返回 `EXPLAIN QUERY PLAN` 的 detail 行（测试断言“走索引”用；11 §4.9）。
+    """返回 `EXPLAIN QUERY PLAN` 的 detail 行（测试断言“走索引”用；S2-infra.md §4.9）。
 
     只接受代码内固定 SQL 常量 + 参数（红线 2）；本函数不接收任何外部拼接的 SQL。
     """

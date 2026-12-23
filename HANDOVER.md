@@ -6,8 +6,8 @@
 ## 1. 当前状态
 
 - 最后更新：2026-12-23
-- 已完成：T0-01…T0-08、T1-01…T1-08、T2-01…T2-08；设计已重组为 S0–S9 + `contracts.md`，代码尚未按新设计修改（差距见 §4）。
-- 下一步：T1-09 → T1-10 → T2-09 → T2-10 → T2-13 → S3；开发机同时做 T0-09。
+- 已完成：T0-01…T0-09、T1-01…T1-08、T2-01…T2-08；设计已重组为 S0–S9 + `contracts.md`，代码尚未按新设计修改（差距见 §4）。
+- 下一步：T1-09 → T1-10 → T2-09 → T2-10 → T2-13 → S3（T3-01 起）。
 - 依赖：`requirements.txt` 已含 fastapi / pydantic-settings / langgraph / langgraph-checkpoint-sqlite / aiosqlite / qdrant-client / rank-bm25 / openpyxl / pdfplumber / httpx / redis（可选）/ reportlab / pytest；T1-09 加 akshare。代码需兼容 Python 3.11+。
 
 ## 2. 文件地图
@@ -135,7 +135,6 @@ class ApprovalStore(db_path=None, *, ttl_s=1800):
 | `ApprovalStore.create` 用随机 `new_action_id()`                                                                                     | 确定性 `action_id` + `INSERT OR IGNORE`                                    | T6-03                                               |
 | `guardrails.py` 同时兼容 `app/prompts/` 与 `app/guardrail/`                                                                         | 只用 `app/prompts/`                                                        | T4-01                                               |
 | `.env.example` 只有 28 个变量                                                                                                       | 契约 §八 全量                                                              | T1-09（数据源）、T2-13（`LLM_MODE`）、T3-01（其余） |
-| 代码注释仍引用 `13-data-model.md` / `15-api-sse-env.md` / `16-redlines.md`                                                          | 改为 `contracts.md`（章节号不变）                                          | T0-09                                               |
 
 ## 5. 已知问题
 

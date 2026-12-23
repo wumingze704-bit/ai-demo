@@ -1,6 +1,6 @@
-"""语义切分（契约：design/docs/06-rag.md §4.4 离线步骤 3；红线 3 表格整体不拆）。
+"""语义切分（契约：design/docs/S1-rag.md §4.4 离线步骤 3；红线 3 表格整体不拆）。
 
-规则（06 §4.4 离线步骤 3）：
+规则（S1-rag.md §4.4 离线步骤 3）：
 - 语义切分：优先按“章节标题 → 段落 → 表格边界”切；
 - **表格 XML 整体为一个 chunk**（不拆行，红线 3）；
 - 中文正文 chunk size **400–800 字**浮动；**overlap 80–120 字**（重叠窗口防拦腰截断）；
@@ -19,7 +19,7 @@ from typing import Sequence
 
 from app.rag.parser import ParsedDocument
 
-# ---- 切分参数（06 §4.4 离线步骤 3）----
+# ---- 切分参数（S1-rag.md §4.4 离线步骤 3）----
 MIN_CHUNK_CHARS = 400      # 正文 chunk 下限（短于此的完整块会尝试与下一块合并）
 MAX_CHUNK_CHARS = 800      # 正文 chunk 上限（超过即切）
 OVERLAP_MIN = 80           # overlap 下限（字）
@@ -42,7 +42,7 @@ class TextChunk:
 
     - `index`：1 起的顺序号（chunk_id 的一部分，保证同版本内唯一）；
     - `kind`：`text`（正文）/ `table`（整张 `<financial_table>` XML）；
-    - `section` / `page`：元数据抽取（06 §4.4 离线步骤 4），写 rag_documents 与 Qdrant payload；
+    - `section` / `page`：元数据抽取（S1-rag.md §4.4 离线步骤 4），写 rag_documents 与 Qdrant payload；
     - `content_hash`：sha1(chunk_text)，内容相同可跳过（06 离线步骤 5）。
     """
 
@@ -66,7 +66,7 @@ class _DraftChunk:
 
 
 def chunk_content_hash(text: str) -> str:
-    """chunk 内容指纹：sha1(chunk_text)（06 §4.4 离线步骤 5：内容未变则跳过）。"""
+    """chunk 内容指纹：sha1(chunk_text)（S1-rag.md §4.4 离线步骤 5：内容未变则跳过）。"""
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
@@ -161,7 +161,7 @@ def _is_semantically_complete(text: str) -> bool:
     if not stripped:
         return False
     if stripped.endswith(_TABLE_END):
-        # 表格必须含数据行：只含表头无数据 → 不完整（06 §4.4 离线步骤 3）
+        # 表格必须含数据行：只含表头无数据 → 不完整（S1-rag.md §4.4 离线步骤 3）
         return _TABLE_ROW_TAG in stripped
     if "<financial_table>" in stripped and _TABLE_END not in stripped:
         return False  # 表格被截断（防御：正常切分不会发生）
@@ -169,7 +169,7 @@ def _is_semantically_complete(text: str) -> bool:
 
 
 def _enforce_semantic_integrity(drafts: list[_DraftChunk]) -> list[_DraftChunk]:
-    """语义完整性校验：半句 / 无数据表格与相邻（后续）chunk 合并，最多合并 2 次（06 §4.4 离线步骤 3）。"""
+    """语义完整性校验：半句 / 无数据表格与相邻（后续）chunk 合并，最多合并 2 次（S1-rag.md §4.4 离线步骤 3）。"""
     result: list[_DraftChunk] = []
     index = 0
     while index < len(drafts):
@@ -207,13 +207,13 @@ def chunk_document(
 ) -> list[TextChunk]:
     """把 `ParsedDocument` 切成 `TextChunk` 列表（表格整体一个 chunk；按章节/段落边界切分）。
 
-    入参校验：`min_chars < max_chars`；`overlap` 必须在 80–120（06 §4.4 离线步骤 3）。
+    入参校验：`min_chars < max_chars`；`overlap` 必须在 80–120（S1-rag.md §4.4 离线步骤 3）。
     """
     if min_chars >= max_chars:
         raise ValueError(f"min_chars({min_chars}) 必须小于 max_chars({max_chars})")
     if not (OVERLAP_MIN <= overlap <= OVERLAP_MAX):
         raise ValueError(
-            f"overlap({overlap}) 必须在 {OVERLAP_MIN}–{OVERLAP_MAX} 之间（06 §4.4 离线步骤 3）"
+            f"overlap({overlap}) 必须在 {OVERLAP_MIN}–{OVERLAP_MAX} 之间（S1-rag.md §4.4 离线步骤 3）"
         )
 
     drafts: list[_DraftChunk] = []

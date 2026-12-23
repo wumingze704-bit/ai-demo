@@ -1,4 +1,4 @@
-"""流式输出安全护栏（契约：design/docs/09-streaming-compliance.md §4.7、15-api-sse-env.md §7.2、16-redlines.md 红线 7）。
+"""流式输出安全护栏（契约：design/docs/S2-infra.md §4.7、contracts.md §7.2、contracts.md 红线 7）。
 
 管线（每一条都对应红线 7，不得简化）：
 1. **缓冲攒批**：不逐 token 直发；按标点 / 语义边界攒 `10–20` 字再推（`BUFFER_CHARS=12` 可配）——
@@ -6,14 +6,14 @@
 2. **逐字符滑动窗口检测**：窗口大小 = `max(最长敏感词长度, 6)`；对“已生成但未确认”的尾部窗口 + 新到达片段
    逐字符匹配（不做词级跳跃）；词表来自 `guardrails` 的合规黑名单（承诺收益 / 保本 / 荐股 / 必涨等）；
 3. **命中处理**：立即停止后续 token 生成（`guard_stream` 不再拉取上游并 `aclose()` 取消）→ 丢弃缓冲 →
-   输出 `guardrail_blocked(retract=true)` 事件（15 §7.2 契约字段：`type/reason/retract`）→ 终止；
+   输出 `guardrail_blocked(retract=true)` 事件（contracts.md §7.2 契约字段：`type/reason/retract`）→ 终止；
 4. **已泄漏兜底**：因为先缓冲后推送，只有通过检测的批次才会被前端看到；极端窗口边界由
    `retract=true` 让前端撤回最后一批已渲染文本并替换为安全话术（`SAFE_BLOCK_MESSAGE`）；
-5. **心跳 / 硬超时**：每 15s 发 SSE 注释心跳 `: ping\\n\\n`（防代理断流）；单次请求硬超时 120s（W3 main.py 用常量）。
+5. **心跳 / 硬超时**：每 15s 发 SSE 注释心跳 `: ping\\n\\n`（防代理断流）；单次请求硬超时 120s（S3 main.py 用常量）。
 
-设计口径备注（DI-004，待用户确认）：09 §4.7 写 `guardrail_blocked` 事件带 `partial` 字段，
-而契约 15 §7.2 的事件体只定义 `reason/retract`；实现以**契约 15** 为准输出 `reason/retract`，
-同时在本对象属性 `partial` 中保留已生成文本供 W3 打 trace / 日志，不改动 SSE 契约。
+设计口径备注（DI-004，待用户确认）：S2-infra.md §4.7 写 `guardrail_blocked` 事件带 `partial` 字段，
+而契约 contracts.md §7.2 的事件体只定义 `reason/retract`；实现以**契约 15** 为准输出 `reason/retract`，
+同时在本对象属性 `partial` 中保留已生成文本供 S3 打 trace / 日志，不改动 SSE 契约。
 """
 
 from __future__ import annotations
@@ -22,31 +22,31 @@ from typing import Any, AsyncIterator
 
 from app.core.guardrails import guardrail_blocked_event, load_guardrails
 
-# 09 §4.7 / 15 §八：缓冲攒批大小（10–20 字，默认 12）
+# S2-infra.md §4.7 / contracts.md §八：缓冲攒批大小（10–20 字，默认 12）
 BUFFER_CHARS = 12
 BUFFER_MIN = 10
 BUFFER_MAX = 20
-# 滑动窗口最小宽度（09 §4.7：窗口大小 = max(敏感词长度, 6)）
+# 滑动窗口最小宽度（S2-infra.md §4.7：窗口大小 = max(敏感词长度, 6)）
 WINDOW_MIN = 6
-# 09 §4.7 步骤 5：SSE 心跳 15s；单次请求硬超时 120s
+# S2-infra.md §4.7 步骤 5：SSE 心跳 15s；单次请求硬超时 120s
 SSE_HEARTBEAT_S = 15
 REQUEST_HARD_TIMEOUT_S = 120
 HEARTBEAT_COMMENT = ": ping\n\n"
-# 15 §7.2 guardrail_blocked.reason 取值
+# contracts.md §7.2 guardrail_blocked.reason 取值
 BLOCK_REASON_COMPLIANCE = "compliance_blacklist"
-# 命中后前端撤回已渲染内容时展示的安全话术（09 §4.7）
+# 命中后前端撤回已渲染内容时展示的安全话术（S2-infra.md §4.7）
 SAFE_BLOCK_MESSAGE = "回答包含不合规内容，已中止生成，请重新提问。"
 # 语义边界标点（中英文句末 / 分号 / 逗号顿号 / 换行）
 _PUNCTUATION = set("。！？!?；;，,、\n")
 
 
 def token_event(content: str) -> dict[str, Any]:
-    """构造 15 §7.2 的 `token` SSE 事件体（正文增量）。"""
+    """构造 contracts.md §7.2 的 `token` SSE 事件体（正文增量）。"""
     return {"type": "token", "content": content}
 
 
 def heartbeat_comment() -> str:
-    """SSE 注释心跳行（09 §4.7 步骤 5：每 15s 发一次，防代理断流）。"""
+    """SSE 注释心跳行（S2-infra.md §4.7 步骤 5：每 15s 发一次，防代理断流）。"""
     return HEARTBEAT_COMMENT
 
 
@@ -75,7 +75,7 @@ class StreamGuard:
         )
         self.buffer_chars = max(1, int(buffer_chars))
         self.window_min = max(1, int(window_min))
-        # 09 §4.7：窗口大小 = max(最长敏感词长度, 6)
+        # S2-infra.md §4.7：窗口大小 = max(最长敏感词长度, 6)
         self.window_size = max([len(term) for term in self._terms] + [self.window_min])
         self.reason = reason
 
@@ -85,12 +85,12 @@ class StreamGuard:
         self.blocked = False           # 是否已命中敏感词
         self.blocked_reason: str | None = None
         self.matched_term: str | None = None
-        self.partial = ""              # 命中时“已生成”的全部文本（09 §4.7 partial；仅内部/trace 用）
+        self.partial = ""              # 命中时“已生成”的全部文本（S2-infra.md §4.7 partial；仅内部/trace 用）
         self.finished = False
 
     @classmethod
     def from_settings(cls, settings: Any, *, blacklist: tuple[str, ...] | list[str] | None = None) -> "StreamGuard":
-        """从 `Settings.buffer_chars`（`BUFFER_CHARS`）构造（W3 路由 / 节点使用）。"""
+        """从 `Settings.buffer_chars`（`BUFFER_CHARS`）构造（S3 路由 / 节点使用）。"""
         return cls(
             blacklist=blacklist,
             buffer_chars=int(getattr(settings, "buffer_chars", BUFFER_CHARS) or BUFFER_CHARS),
@@ -117,7 +117,7 @@ class StreamGuard:
     def _choose_release_len(self) -> int:
         """计算本次可推送的长度：≥buffer_chars、≤20（或配置值）、留足 window_size 安全尾部。
 
-        优先在 `[buffer_chars, max_release]` 内找最后一个标点作为语义边界（09 §4.7 步骤 1）。
+        优先在 `[buffer_chars, max_release]` 内找最后一个标点作为语义边界（S2-infra.md §4.7 步骤 1）。
         """
         # 尾部必须保留 window_size 个未确认字符，防止跨批拼出敏感词（逐字符窗口）
         available = len(self._unreleased) - self.window_size

@@ -1,11 +1,11 @@
-"""Embedding 客户端（契约：06-rag.md §4.4 离线步骤 6 / 在线步骤 3；15 §八 EMBEDDING_*；红线 1 / 10）。
+"""Embedding 客户端（契约：S1-rag.md §4.4 离线步骤 6 / 在线步骤 3；contracts.md §八 EMBEDDING_*；红线 1 / 10）。
 
 - 优先调用云端 Embedding API（`EMBEDDING_API_URL` + `EMBEDDING_API_KEY`，BGE-M3 兼容接口）；
 - 无 Key / 调用失败 → **本地确定性哈希向量兜底**（hashing trick：中文单字 + 二元组 + 英文词袋），
   并返回 `degraded=True`（红线 10：降级可用 + 标注）——保证无 `.env` 时 ingest / 检索也能跑通 local 演示；
 - 密钥只放在实例属性里，不写日志（红线 1）；请求头只带 Bearer Key，不打印。
 
-约定：向量维度 = `EMBEDDING_DIM`（默认 1024，与 Qdrant `financial_docs` 集合一致，13 §5.2）。
+约定：向量维度 = `EMBEDDING_DIM`（默认 1024，与 Qdrant `financial_docs` 集合一致，contracts.md §5.2）。
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """T2-05 验证：Input Guardrail（注入/越权/长度）+ 输出合规词表（承诺收益/保本/荐股）+ 合规改写 + 免责声明读取。
 
 对应 DoD（TASKS.md T2-05）：注入样例被拦截；合规词触发改写；免责声明必带。
-契约：09-streaming-compliance.md §4.7、12-security.md §4.11、16-redlines.md 红线 7/9、08-harness.md §4.6 L5。
+契约：S2-infra.md §4.7、S2-infra.md §4.11、contracts.md 红线 7/9、S6-harness-hitl-safety.md §4.6 L5。
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def test_input_guardrail_blocks_unauthorized_access_requests() -> None:
 
 
 def test_input_guardrail_length_limit_and_empty() -> None:
-    """02-flow.md 步骤 1：长度上限 500 字（超长 4002 query_too_long）；空 / 纯空白 4002 empty_query。"""
+    """S3-vertical-slice.md §二 步骤 1：长度上限 500 字（超长 4002 query_too_long）；空 / 纯空白 4002 empty_query。"""
     guard = InputGuardrail()
     assert MAX_QUERY_CHARS == 500
     assert guard.check("贵州茅台2026Q3营业收入多少").length == 16
@@ -86,7 +86,7 @@ def test_input_guardrail_allows_normal_finance_queries() -> None:
 
 
 def test_compliance_check_and_rewrite_removes_blacklist_terms() -> None:
-    """08 §4.6 L5 / 09 §4.7：承诺收益/保本/荐股命中 → 改写为合规句，黑名单词消失，免责声明必带。"""
+    """S6-harness-hitl-safety.md §4.6 L5 / S2-infra.md §4.7：承诺收益/保本/荐股命中 → 改写为合规句，黑名单词消失，免责声明必带。"""
     guard = ComplianceGuardrail()
     bad_text = "贵州茅台 2026Q3 营业收入 1297.5 亿元。建议买入，稳赚不赔。"
     check = guard.check(bad_text)
@@ -109,7 +109,7 @@ def test_compliance_check_and_rewrite_removes_blacklist_terms() -> None:
 
 
 def test_rewrite_appends_disclaimer_to_normal_answer() -> None:
-    """正常回答即使没有合规词也要补免责声明（09 §4.7：所有回答末尾固定免责声明）。"""
+    """正常回答即使没有合规词也要补免责声明（S2-infra.md §4.7：所有回答末尾固定免责声明）。"""
     guard = ComplianceGuardrail()
     text = "贵州茅台 2026Q3 营业收入 1297.5 亿元，同比增长 10.2%。"
     result = guard.rewrite(text)
@@ -120,7 +120,7 @@ def test_rewrite_appends_disclaimer_to_normal_answer() -> None:
 
 
 def test_default_blacklist_covers_required_categories() -> None:
-    """黑名单至少覆盖：承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕（09 §4.7 列举）。"""
+    """黑名单至少覆盖：承诺收益 / 保本 / 荐股 / 必涨必跌 / 买卖指令 / 内幕（S2-infra.md §4.7 列举）。"""
     blacklist = set(DEFAULT_COMPLIANCE_BLACKLIST)
     for term in ("保证收益", "保本", "强烈推荐", "必涨", "建议买入", "内幕消息"):
         assert term in blacklist
@@ -129,7 +129,7 @@ def test_default_blacklist_covers_required_categories() -> None:
 
 
 def test_get_disclaimer_reads_file_and_falls_back_to_default(tmp_path: Path) -> None:
-    """09 §4.7：免责声明从 `disclaimer.txt` 读取；文件缺失回退内置默认（不阻断）。"""
+    """S2-infra.md §4.7：免责声明从 `disclaimer.txt` 读取；文件缺失回退内置默认（不阻断）。"""
     (tmp_path / "disclaimer.txt").write_text("自定义免责声明：仅供参考，不构成投资建议。", encoding="utf-8")
     assert get_disclaimer(base_dir=tmp_path) == "自定义免责声明：仅供参考，不构成投资建议。"
     assert get_disclaimer(base_dir=tmp_path / "not-exist") == DEFAULT_DISCLAIMER
@@ -172,7 +172,7 @@ def test_load_guardrails_merges_blacklist_json_and_disclaimer(tmp_path: Path) ->
 
 
 def test_guardrail_blocked_event_matches_sse_contract() -> None:
-    """红线 7 / 15 §7.2：guardrail_blocked 事件体为 `{type, reason, retract}`，默认 retract=true。"""
+    """红线 7 / contracts.md §7.2：guardrail_blocked 事件体为 `{type, reason, retract}`，默认 retract=true。"""
     event = guardrail_blocked_event("compliance_blacklist")
     assert event == {"type": "guardrail_blocked", "reason": "compliance_blacklist", "retract": True}
     assert guardrail_blocked_event("x", retract=False)["retract"] is False

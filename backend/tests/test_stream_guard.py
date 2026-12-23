@@ -1,7 +1,7 @@
 """T2-06 验证：缓冲攒批（BUFFER_CHARS=12，10–20 字）+ 逐字符滑动窗口敏感词 + 命中取消并输出 guardrail_blocked(retract=true)。
 
 对应 DoD（TASKS.md T2-06）：正常分批输出；敏感词命中停止并 `retract`。
-契约：09-streaming-compliance.md §4.7、15-api-sse-env.md §7.2、16-redlines.md 红线 7。
+契约：S2-infra.md §4.7、contracts.md §7.2、contracts.md 红线 7。
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from app.core.stream_guard import (
 
 
 def test_constants_match_contract() -> None:
-    """09 §4.7 / 15 §八：BUFFER_CHARS=12、心跳 15s、硬超时 120s、guardrail_blocked 事件体字段。"""
+    """S2-infra.md §4.7 / contracts.md §八：BUFFER_CHARS=12、心跳 15s、硬超时 120s、guardrail_blocked 事件体字段。"""
     assert BUFFER_CHARS == 12
     assert SSE_HEARTBEAT_S == 15 and REQUEST_HARD_TIMEOUT_S == 120
     assert heartbeat_comment() == ": ping\n\n" == HEARTBEAT_COMMENT
@@ -114,7 +114,7 @@ def test_no_banned_text_leaks_in_emitted_tokens() -> None:
 
 
 def test_from_settings_reads_buffer_chars() -> None:
-    """`BUFFER_CHARS` 来自 Settings（可配，默认 12；09 §4.7 要求 10–20）。"""
+    """`BUFFER_CHARS` 来自 Settings（可配，默认 12；S2-infra.md §4.7 要求 10–20）。"""
     guard = StreamGuard.from_settings(Settings(_env_file=None, buffer_chars=16))
     assert guard.buffer_chars == 16
 
@@ -175,7 +175,7 @@ def test_guard_stream_cancels_upstream_on_block() -> None:
 
 
 def test_guard_stream_with_custom_guard_and_blacklist() -> None:
-    """`guard_stream(guard=...)` 支持自定义黑名单 / buffer_chars（W3 可传入配置化护栏）。"""
+    """`guard_stream(guard=...)` 支持自定义黑名单 / buffer_chars（S3 可传入配置化护栏）。"""
     async def source():
         yield "这是一段很长的正常说明，"
         yield "后面包含自定义敏感词XYZ。"

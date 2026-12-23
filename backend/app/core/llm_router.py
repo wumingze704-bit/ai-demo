@@ -1,15 +1,15 @@
-"""LLM 路由（契约：design/docs/01-architecture.md §1.4、11-resilience-idempotency.md §4.9、15-api-sse-env.md §八、红线 1/8/10）。
+"""LLM 路由（契约：design/docs/S2-infra.md §1.4、S2-infra.md §4.9、contracts.md §八、红线 1/8/10）。
 
 要点：
-- **只用 DeepSeek 官方 API 的两个模型**：`DEEPSEEK_FLASH_MODEL=deepseek-flash`（快）/ `DEEPSEEK_PRO_MODEL=deepseek-pro`（推理）；
+- **只用 DeepSeek 官方 API 的两个模型**：`DEEPSEEK_FLASH_MODEL=deepseek-flash`（快）/ `DEEPSEEK_PRO_MODEL=deepseek-v4-pro`（推理）；
   **不使用 OpenAI SDK、不使用百炼等兼容平台**；直接 `httpx` 调官方 `{DEEPSEEK_API_BASE_URL}/chat/completions`；
-- 节点级路由表按 §1.4 逐项落地（temperature / max_tokens / timeout / 失败兜底）；
+- 节点级路由表按 S2-infra.md §1.4 逐项落地（temperature / max_tokens / timeout / 失败兜底）；
 - 所有节点统一经 `LLMRouter.complete(purpose, messages)`：记录
   `model / prompt_tokens / completion_tokens / latency_ms / retries / trace_id`（写 `trace_events`）；
 - 指数退避重试 `LLM_MAX_RETRIES`（默认 2，即最多 3 次尝试）+ `asyncio.wait_for(timeout)`；
-- 降级（红线 10）：`deepseek-pro` 全部失败 → 切 `deepseek-flash` 重试 1 次；仍失败 → `ok=False, degraded=True`
-  （由调用方走规则/模板/mock 兜底，例如 01 §1.4 的“安全话术 + degraded=true”）；
-- 并发保护（11 §4.9）：`asyncio.Semaphore(8)` 限制同时在途的 LLM 请求数；
+- 降级（红线 10）：`deepseek-v4-pro` 全部失败 → 切 `deepseek-flash` 重试 1 次；仍失败 → `ok=False, degraded=True`
+  （由调用方走规则/模板/mock 兜底，例如 S2-infra.md §1.4 的“安全话术 + degraded=true”）；
+- 并发保护（S2-infra.md §4.9）：`asyncio.Semaphore(8)` 限制同时在途的 LLM 请求数；
 - 红线 1：API Key 用 `SecretStr` 取用且在 `repr` / 错误信息 / trace 摘要中一律脱敏。
 """
 
@@ -29,18 +29,18 @@ logger = logging.getLogger(__name__)
 MODEL_ROLE_FLASH = "flash"
 MODEL_ROLE_PRO = "pro"
 
-# 11 §4.9：LLM 并发上限（asyncio.Semaphore，默认 8）
+# S2-infra.md §4.9：LLM 并发上限（asyncio.Semaphore，默认 8）
 DEFAULT_MAX_CONCURRENCY = 8
 # 指数退避基数（秒）：第 n 次重试前等待 base * 2**n；测试可注入 0 或假 sleep
 DEFAULT_BACKOFF_BASE_S = 0.5
-# pro → flash 降级后只允许再重试 1 次（01 §1.4：“切 deepseek-flash 重试 1 次；仍失败 → 安全话术 + degraded=true”）
+# pro → flash 降级后只允许再重试 1 次（S2-infra.md §1.4：“切 deepseek-flash 重试 1 次；仍失败 → 安全话术 + degraded=true”）
 FALLBACK_RETRIES = 1
 # DeepSeek 官方 API 的对话补全路径（base_url 由 .env 提供；不写任何真实地址，红线 1）
 CHAT_COMPLETIONS_PATH = "/chat/completions"
 
 
 class LLMUnknownPurpose(ValueError):
-    """未知的路由用途（purpose 不在 §1.4 路由表内）——属于编码错误，直接抛出暴露。"""
+    """未知的路由用途（purpose 不在 S2-infra.md §1.4 路由表内）——属于编码错误，直接抛出暴露。"""
 
 
 class LLMTransportError(RuntimeError):
@@ -54,7 +54,7 @@ LLMTransport = Callable[[str, str, dict[str, Any], float], Awaitable[dict[str, A
 
 @dataclass(frozen=True)
 class RouteConfig:
-    """单个节点/用途的路由参数（逐项对齐 01-architecture.md §1.4 模型配置表）。"""
+    """单个节点/用途的路由参数（逐项对齐 S2-infra.md §1.4 模型配置表）。"""
 
     purpose: str
     model_role: str          # "flash" | "pro"
@@ -64,7 +64,7 @@ class RouteConfig:
     fallback_role: str | None = None  # 主模型耗尽重试后的降级模型角色（仅 pro → flash）
 
 
-# §1.4 节点级路由表（purpose 名 = 图节点 / 用途名；W3 节点直接传这些 purpose）
+# S2-infra.md §1.4 节点级路由表（purpose 名 = 图节点 / 用途名；S3 节点直接传这些 purpose）
 # - Intent Guardrail：规则优先，必要时 flash（温度 0 / 512 / 8s）
 # - 意图分类 / query 改写 / 槽位抽取 / 工具参数生成：flash，temperature=0，max_tokens=512，8s（规则/模板兜底）
 # - 舆情摘要：flash，temperature=0.2，1024，15s（mock 数据摘要兜底）
@@ -85,7 +85,7 @@ PURPOSE_ROUTES: dict[str, RouteConfig] = {
 
 
 def route_for(purpose: str) -> RouteConfig:
-    """按 §1.4 取路由配置；未知 purpose 抛 `LLMUnknownPurpose`（不做静默默认，防止节点名写错）。"""
+    """按 S2-infra.md §1.4 取路由配置；未知 purpose 抛 `LLMUnknownPurpose`（不做静默默认，防止节点名写错）。"""
     route = PURPOSE_ROUTES.get(purpose)
     if route is None:
         raise LLMUnknownPurpose(
@@ -192,7 +192,7 @@ async def _httpx_post_json(
 
 
 class LLMRouter:
-    """DeepSeek 官方双模型路由器（`deepseek-flash` / `deepseek-pro`），全节点统一入口。
+    """DeepSeek 官方双模型路由器（`deepseek-flash` / `deepseek-v4-pro`），全节点统一入口。
 
     可注入：`transport`（默认 httpx 直连官方 API）、`tracer` / `trace_sink`（写 `trace_events` 并推 SSE）、
     `sleep`（测试用，替换指数退避等待）；`settings` 缺省走 `Settings()` 默认值（无 `.env` 时仍可构造，
@@ -214,13 +214,13 @@ class LLMRouter:
     ) -> None:
         cfg = settings if settings is not None else Settings()
         self.settings = cfg
-        # 模型名严格来自 .env（15 §八 / 01 §1.4）：不硬编码模型名（默认值仅在 Settings 里兜底）
+        # 模型名严格来自 .env（contracts.md §八 / S2-infra.md §1.4）：不硬编码模型名（默认值仅在 Settings 里兜底）
         self.flash_model = str(cfg.deepseek_flash_model or "deepseek-flash")
-        self.pro_model = str(cfg.deepseek_pro_model or "deepseek-pro")
+        self.pro_model = str(cfg.deepseek_pro_model or "deepseek-v4-pro")
         self.base_url = str(cfg.deepseek_api_base_url or "").strip()
         # API Key 只在私有属性里保存明文，不进 repr / 日志 / trace（红线 1）
         self._api_key = _secret_value(cfg.deepseek_api_key).strip()
-        # 单次调用缺省超时：与 §1.4 各节点超时取较小值（尊重 .env 的 LLM_TIMEOUT_S 收紧）
+        # 单次调用缺省超时：与 S2-infra.md §1.4 各节点超时取较小值（尊重 .env 的 LLM_TIMEOUT_S 收紧）
         self.default_timeout_s = float(cfg.llm_timeout_s)
         self.max_retries = int(cfg.llm_max_retries)
         self.transport: LLMTransport = transport or _httpx_post_json
@@ -230,12 +230,12 @@ class LLMRouter:
         self.trace_sink = trace_sink
         self.backoff_base_s = max(0.0, float(backoff_base_s))
         self._sleep = sleep or asyncio.sleep
-        # 11 §4.9：并发保护（asyncio.Semaphore 默认 8）
+        # S2-infra.md §4.9：并发保护（asyncio.Semaphore 默认 8）
         self._semaphore = asyncio.Semaphore(max(1, int(concurrency)))
 
     @classmethod
     def from_settings(cls, settings: Settings, **kwargs: Any) -> "LLMRouter":
-        """从 `app.config.Settings` 构造（模型名 / base_url / key / 超时 / 重试全部来自 §八 变量）。"""
+        """从 `app.config.Settings` 构造（模型名 / base_url / key / 超时 / 重试全部来自 contracts.md §八 变量）。"""
         return cls(settings, **kwargs)
 
     @property
@@ -292,10 +292,10 @@ class LLMRouter:
         trace_id: str | None = None,
         tracer: Tracer | None = None,
     ) -> LLMResponse:
-        """按 `purpose` 路由执行一次对话补全（§1.4 表）；不向业务抛网络异常（红线 10）。
+        """按 `purpose` 路由执行一次对话补全（S2-infra.md §1.4 表）；不向业务抛网络异常（红线 10）。
 
         入参：`purpose` 见 `PURPOSE_ROUTES`；`messages` 为 `[{role, content}]`；
-        可选覆盖 `temperature` / `max_tokens` / `timeout_s` / `response_format`（W3 的 JSON 分类会用到）。
+        可选覆盖 `temperature` / `max_tokens` / `timeout_s` / `response_format`（S3 的 JSON 分类会用到）。
         返回 `LLMResponse`：`ok=False` 时 `degraded=True` 且带脱敏 `error`，调用方走规则 / 模板兜底。
         """
         route = route_for(purpose)
@@ -322,7 +322,7 @@ class LLMRouter:
                 completion_tokens=response.completion_tokens or None,
                 retry=response.retries,
                 error=response.error,
-                # 不落 prompt 原文：只记用途 / 条数 / 长度 / 是否降级等元数据（12 §4.11）
+                # 不落 prompt 原文：只记用途 / 条数 / 长度 / 是否降级等元数据（S2-infra.md §4.11）
                 payload={
                     "purpose": purpose,
                     "messages": len(messages),
@@ -366,7 +366,7 @@ class LLMRouter:
 
         eff_temperature = route.temperature if temperature is None else float(temperature)
         eff_max_tokens = route.max_tokens if max_tokens is None else int(max_tokens)
-        # §1.4 节点超时是上限；.env 的 LLM_TIMEOUT_S 只能进一步收紧（取 min）
+        # S2-infra.md §1.4 节点超时是上限；.env 的 LLM_TIMEOUT_S 只能进一步收紧（取 min）
         route_timeout = float(timeout_s) if timeout_s is not None else route.timeout_s
         eff_timeout = max(0.1, min(route_timeout, self.default_timeout_s))
 
@@ -387,7 +387,7 @@ class LLMRouter:
         fallback_used = False
         degraded = False
 
-        # 红线 10：pro 全失败 → 切 flash 再试（01 §1.4：重试 1 次）；仍失败由调用方走安全话术
+        # 红线 10：pro 全失败 → 切 flash 再试（S2-infra.md §1.4：重试 1 次）；仍失败由调用方走安全话术
         if not outcome.ok and route.fallback_role:
             fallback_used = True
             degraded = True
@@ -457,7 +457,7 @@ class LLMRouter:
             "messages": [dict(message) for message in messages],
             "temperature": temperature,
             "max_tokens": max_tokens,
-            # 非流式：W3 的流式由上层按 SSE 分片；此处统一拿到完整响应便于重试与降级
+            # 非流式：S3 的流式由上层按 SSE 分片；此处统一拿到完整响应便于重试与降级
             "stream": False,
         }
         if response_format is not None:
@@ -465,7 +465,7 @@ class LLMRouter:
         last_error = "未知错误"
         for attempt_index in range(max(0, int(max_retries)) + 1):
             if attempt_index > 0:
-                # 指数退避：第 1 次重试等 base，第 2 次等 base*2（01 §1.4：最多 2 次重试）
+                # 指数退避：第 1 次重试等 base，第 2 次等 base*2（S2-infra.md §1.4：最多 2 次重试）
                 await self._backoff(attempt_index - 1)
                 retries_counter["count"] += 1
             try:

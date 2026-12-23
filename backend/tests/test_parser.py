@@ -1,7 +1,7 @@
 """T1-04 验证：xlsx/pdf 解析、非标表格 XML 化（红线 3）、页眉页脚/页码去噪。
 
 对应 DoD（TASKS.md T1-04）：对 `data/seed` 样例产出含 XML 表格的文本；无页码等噪声。
-契约：06-rag.md §4.4 离线步骤 1–2、16-redlines.md 红线 3。
+契约：S1-rag.md §4.4 离线步骤 1–2、contracts.md 红线 3。
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from app.scripts import seed_data
 
 
 def _make_xlsx(tmp_path: Path) -> Path:
-    """用 W0 seed_data 生成 300750 2026Q3 样例 xlsx（含合并单元格/多级表头/页码噪声）。"""
+    """用 S0 seed_data 生成 300750 2026Q3 样例 xlsx（含合并单元格/多级表头/页码噪声）。"""
     path = tmp_path / "300750_2026Q3_report.xlsx"
     seed_data.write_financial_xlsx(
         seed_data.COMPANY_BY_CODE["300750"], "2026Q3", seed_data.METRICS[("300750", "2026Q3")], path
@@ -32,7 +32,7 @@ def _make_xlsx(tmp_path: Path) -> Path:
 
 
 def _make_pdf(tmp_path: Path) -> Path:
-    """用 W0 seed_data 生成 300750 2026Q3 样例 pdf（含页眉/页码噪声 + 跨行折行段落）。"""
+    """用 S0 seed_data 生成 300750 2026Q3 样例 pdf（含页眉/页码噪声 + 跨行折行段落）。"""
     path = tmp_path / "300750_2026Q3_report.pdf"
     seed_data.write_financial_pdf(
         seed_data.COMPANY_BY_CODE["300750"], "2026Q3", seed_data.METRICS[("300750", "2026Q3")], path
@@ -48,7 +48,7 @@ def test_normalize_keeps_chinese_punctuation_but_normalizes_fullwidth_alnum() ->
 
 
 def test_noise_line_patterns() -> None:
-    """06 §4.4 离线步骤 2：页眉页脚 / 页码 / 公章水印类噪声必须被识别；正文长句不能误判。"""
+    """S1-rag.md §4.4 离线步骤 2：页眉页脚 / 页码 / 公章水印类噪声必须被识别；正文长句不能误判。"""
     for noise in ("第 1 页", "第 1 页 共 1 页", "共 3 页", "Page 2 of 5", "示例数据 · 仅供演示", "公章：财务专用章", "水印（内部）"):
         assert is_noise_line(noise), noise
     # 正文句子（含“第 1 页”但更长）不应被当作噪声
@@ -127,7 +127,7 @@ def test_parse_pdf_produces_xml_table_and_merges_wrapped_lines(tmp_path: Path) -
 
 
 def test_parse_file_dispatch(tmp_path: Path) -> None:
-    """parse_file 按扩展名分派；未知类型抛 ValueError（上传白名单在 W3 路由把关）。"""
+    """parse_file 按扩展名分派；未知类型抛 ValueError（上传白名单在 S3 路由把关）。"""
     xlsx = _make_xlsx(tmp_path)
     pdf = _make_pdf(tmp_path)
     assert parse_file(xlsx).file_type == "xlsx"
