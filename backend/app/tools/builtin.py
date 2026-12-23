@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `query_financial_db(stock_code, report_period, metrics?)` | `app.db.sqlite_db.query_financial_db` | SQLite 预编译只读查询（红线 2：禁止 LLM 生成 SQL） |
 | `search_financial_docs(query, stock_code?, report_period?, top_k=5)` | `app.rag.retriever.Retriever` | Hybrid RAG（DI-001：槽位有值必带过滤，缺省不强过滤） |
-| `fetch_market_sentiment(stock_code, window)` | `backend/data/sentiment_mock.json` | mock 行情舆情（2 家公司：normal / high_risk） |
+| `fetch_market_sentiment(stock_code, window)` | `news_items`（同步的个股新闻） | 舆情工具：读最近同步的新闻（T1-10 起不再读 mock JSON；实时拉取 + 缓存见 T2-09） |
 | `calculate_metric(kind, values)` | 纯 Python | 代码执行器：同比/环比/负债率/毛利率——红线 4 不让模型算数 |
 | `ask_clarify(question, options)` | 纯规则 | 澄清工具（结构化返回给前端） |
 
@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -45,41 +46,33 @@ from app.tools.registry import (
 
 # backend/ 目录（builtin.py = backend/app/tools/builtin.py → parents[2] = backend/）
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-# mock 舆情数据默认路径（S0 seed_data.py 生成：data/sentiment_mock.json）
-DEFAULT_SENTIMENT_PATH = BACKEND_DIR / "data" / "sentiment_mock.json"
 
 # S3-vertical-slice.md §二 步骤 9 风控规则：资产负债率 > 80% 视为高风险 → 自动选择 high_risk 舆情人设
 HIGH_RISK_DEBT_RATIO_THRESHOLD = 80.0
-# window 入参的累计语义：查 7d 时返回 1d + 7d 的条目，查 30d 返回全部（从近到远）
-_WINDOW_ITEMS: dict[str, frozenset[str]] = {
-    "1d": frozenset({"1d"}),
-    "7d": frozenset({"1d", "7d"}),
-    "30d": frozenset({"1d", "7d", "30d"}),
-}
+# window 是**累计**语义：查 7d 返回最近 7 天内（含 1d）的新闻，查 30d 返回最近 30 天内全部
+_WINDOW_MAX_DAYS: dict[str, int] = {"1d": 1, "7d": 7, "30d": 30}
+# 一次最多取多少条同步新闻来按窗口过滤（news_items 每只 ≤ 20 条，留余量）
+_NEWS_FETCH_LIMIT = 50
 
 
 @dataclass
 class ToolContext:
     """工具执行上下文（S3 按请求构造一次，或在测试里注入临时 DB / 假 Retriever）。
 
-    - `db_path`：SQLite 路径（临时库测试 / 默认 `seed.sqlite`）；
+    - `db_path`：SQLite 路径（临时库测试 / 默认 `app.sqlite`）；
     - `retriever`：可注入的 `Retriever`；缺省懒创建 `default_retriever(db_path=...)` 并在 `close()` 释放；
     - `sentiment_scenario`：`normal` / `high_risk` / `auto`（auto 按最新一期资产负债率 > 80% 选 high_risk）；
     - `settings`：可选 `Settings`（S3 透传，供后续扩展用）。
+
+    注意：舆情工具（`fetch_market_sentiment`）已不再读 mock JSON——它读库里同步好的 `news_items`
+    （T1-10 删掉了 `sentiment_mock.json`）；实时拉取 + 缓存 300s / 行情 30s 由 T2-09 接到 `market_data/`。
     """
 
     db_path: Path | str | None = None
     retriever: Any | None = None
-    sentiment_path: Path | str | None = None
     sentiment_scenario: str = "auto"
     settings: Any | None = None
     owns_retriever: bool = False
-
-    def sentiment_file(self) -> Path:
-        """mock 舆情 JSON 的实际路径（显式入参 > 默认 backend/data/sentiment_mock.json）。"""
-        if self.sentiment_path is not None:
-            return Path(self.sentiment_path)
-        return DEFAULT_SENTIMENT_PATH
 
     def get_retriever(self) -> Any:
         """懒创建 Retriever（只在 search_financial_docs 真正被调用时打开 Qdrant / SQLite）。"""
@@ -264,15 +257,26 @@ def search_financial_docs_tool(args: SearchFinancialDocsArgs, ctx: ToolContext) 
     return ToolPayload(data=data, source=source, confidence=confidence, degraded=result.degraded)
 
 
-def _load_sentiment_mock(path: Path) -> dict[str, Any]:
-    """读取 mock 舆情 JSON；缺失 / 损坏抛 `ToolUnavailableError`（由 Executor 记为 error）。"""
+def _parse_published_at(value: object) -> datetime | None:
+    """解析 `news_items.published_at`（`YYYY-MM-DD HH:MM:SS` / `YYYY-MM-DD` / ISO8601）；解析失败返回 None。"""
+    text = str(value or "").strip()
+    if not text:
+        return None
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise ToolUnavailableError(f"舆情 mock 数据不可用：{exc}") from exc
-    if not isinstance(raw, dict):
-        raise ToolUnavailableError("舆情 mock 数据格式非法（非 JSON 对象）")
-    return raw
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    # 无时区的时间按 UTC 处理，避免和 now(UTC) 相减时报 naive / aware 混用
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _window_bucket(age_days: float) -> str:
+    """把“距今天数”归到 window 桶：≤1 天 → 1d，≤7 天 → 7d，其余 → 30d。"""
+    if age_days <= 1:
+        return "1d"
+    if age_days <= 7:
+        return "7d"
+    return "30d"
 
 
 def _resolve_sentiment_scenario(ctx: ToolContext, stock_code: str) -> str:
@@ -295,14 +299,23 @@ def _resolve_sentiment_scenario(ctx: ToolContext, stock_code: str) -> str:
 
 
 def fetch_market_sentiment_tool(args: FetchMarketSentimentArgs, ctx: ToolContext) -> ToolPayload:
-    """工具 3：mock 行情舆情（2 家公司 × normal/high_risk；窗口按累计语义过滤条目）。"""
-    raw = _load_sentiment_mock(ctx.sentiment_file())
+    """工具 3：行情舆情——读 `news_items` 里最近同步的个股新闻（窗口累计过滤）。
+
+    - 数据来源：`sync_market_data --news` 写进 `news_items` 的新闻（标题 / 摘要 / 来源 / 时间 / `suspicious`）；
+    - `window` 累计语义：`1d` ≤ 1 天、`7d` ≤ 7 天（含 1d）、`30d` ≤ 30 天（含前两档），按 `published_at` 计算；
+    - `scenario` / `risk_flags`：`auto` 时按最新一期资产负债率 > 80% 判 `high_risk`（S3 §二 步骤 9 风控口径）；
+    - 降级（红线 10）：库里读不到（无表 / 无库）→ `ToolUnavailableError`；该标的**没有同步过新闻** → 空 items + `degraded=True`。
+    """
     scenario = _resolve_sentiment_scenario(ctx, args.stock_code)
-    scenarios = raw.get("scenarios") if isinstance(raw.get("scenarios"), dict) else {}
-    scenario_data = scenarios.get(scenario) if isinstance(scenarios, dict) else None
-    record = scenario_data.get(args.stock_code) if isinstance(scenario_data, dict) else None
-    if not isinstance(record, dict):
-        # 红线 10：mock 未覆盖该标的 → 降级空数据（ok=True + degraded=True，不抛 500）
+    risk_flags = ["high_debt"] if scenario == "high_risk" else []
+    try:
+        rows = sqlite_db.fetch_news_items(args.stock_code, limit=_NEWS_FETCH_LIMIT, db_path=ctx.db_path)
+    except sqlite_db.SqliteDbError as exc:
+        # 库 / 表不可用：按“工具依赖不可用”处理（Executor 记 tool_unavailable + 留痕），不裸 500
+        raise ToolUnavailableError(f"新闻数据不可用：{exc}") from exc
+
+    if not rows:
+        # 该标的还没同步过新闻 → 降级空数据（ok=True + degraded=True），提示先跑 sync_market_data --news
         return ToolPayload(
             data={
                 "stock_code": args.stock_code,
@@ -313,36 +326,50 @@ def fetch_market_sentiment_tool(args: FetchMarketSentimentArgs, ctx: ToolContext
                 "sources": [],
                 "confidence": 0.0,
                 "degraded": True,
-                "risk_flags": [],
-                "note": "mock 舆情数据未覆盖该标的",
+                "risk_flags": risk_flags,
+                "note": "该标的暂无同步新闻（请先执行 sync_market_data --news）",
             },
             source="降级",
             confidence=0.0,
             degraded=True,
         )
-    allowed_windows = _WINDOW_ITEMS.get(args.window, frozenset({"1d"}))
-    items = [
-        item
-        for item in record.get("items", [])
-        if isinstance(item, dict) and item.get("window") in allowed_windows
-    ]
+
+    max_days = _WINDOW_MAX_DAYS.get(args.window, 30)
+    now = datetime.now(timezone.utc)
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        published = _parse_published_at(row.get("published_at"))
+        if published is None:
+            continue
+        age_days = max(0.0, (now - published).total_seconds() / 86400.0)
+        if age_days > max_days:
+            continue
+        items.append(
+            {
+                "title": str(row.get("title") or ""),
+                "summary": str(row.get("summary") or ""),
+                "url": str(row.get("url") or ""),
+                "source": str(row.get("source") or ""),
+                "published_at": str(row.get("published_at") or ""),
+                "window": _window_bucket(age_days),
+                "suspicious": bool(row.get("suspicious")),   # 红线 12：外部文本可能是注入
+            }
+        )
+    sources = sorted({item["source"] for item in items if item["source"]})
+    # 置信度：条目越多越可信，封顶 0.9（没有条目时为 0）
+    confidence = round(min(0.9, 0.5 + 0.05 * len(items)), 2) if items else 0.0
     data = {
-        "stock_code": record.get("stock_code", args.stock_code),
-        "stock_name": record.get("stock_name", ""),
+        "stock_code": args.stock_code,
+        "stock_name": "",
         "scenario": scenario,
         "window": args.window,
         "items": items,
-        "sources": list(record.get("sources", [])),
-        "confidence": float(record.get("confidence", 0.0)),
+        "sources": sources,
+        "confidence": confidence,
         "degraded": False,
-        "risk_flags": list(record.get("risk_flags", [])),
+        "risk_flags": risk_flags,
     }
-    return ToolPayload(
-        data=data,
-        source="Mock",
-        confidence=float(record.get("confidence", 0.0)),
-        degraded=False,
-    )
+    return ToolPayload(data=data, source="SQLite", confidence=confidence, degraded=False)
 
 
 

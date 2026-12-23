@@ -98,6 +98,7 @@ uvicorn app.main:app --reload --port 8000
 ```powershell
 cd backend
 python -m pytest -q
+python -m app.evals.retrieval_eval                    # S1 检索消融（T1-13）
 python -m app.evals.run_eval --mode mock --stage S3   # S3 起
 ```
 
@@ -113,6 +114,27 @@ python -m app.evals.run_eval --mode mock --stage S3   # S3 起
 | 声明             | 数据来自公开接口，仅用于学习演示，不构成投资建议；同步脚本默认 1 次/秒限流，请遵守数据源的使用条款 |
 
 ## 评测
+
+### S1 · 检索评测与消融（T1-13，mock 版）
+
+数据集 `backend/app/evals/retrieval_cases.jsonl`：20 条（数字类 6 / 定性归因 6 / 精确词 4 / 无答案 4）；
+语料 = fixture 集（4 只股票的年报摘录 `.md` + 4 份指标表样例 + 投毒文档，见 `backend/tests/fixtures/README.md`），**不联网**。
+命令：`cd backend && python -m app.evals.retrieval_eval`（`--rebuild-cases` 重算金标，`--calibrate` 网格标定阈值）。
+
+| 组 | 配置 | Recall@5 | MRR | 无答案拒答率 |
+| -- | ---- | -------- | --- | ------------ |
+| A | 仅 BM25 | 1.000 | 0.969 | 0.000 |
+| B | 仅向量（本地哈希兜底） | 0.635 | 0.708 | 0.750 |
+| C | BM25 + 向量 + RRF | 1.000 | 0.906 | 0.000 |
+| D | C + Rerank（完整 Retriever） | 0.688 | 0.688 | 0.000 |
+
+怎么读这张表：
+
+- **D 组没有优于 C 组**：本地没有 Embedding API，向量走哈希兜底（噪声大），Rerank 的 `0.4 × 余弦` 把这层噪声混进来，反而打乱了 RRF 的顺序；接上真实 Embedding API 后重跑同一条命令再看 D/C。
+- **无答案拒答率 0（A/C/D）**：查询里带公司名（如“贵州茅台 …”），BM25 靠公司名就能命中，不会返回空；真实链路靠意图路由 / 阈值兜底（S3 / S4 起）。
+- **阈值重标定**：`--calibrate` 网格（`RERANK_SCORE_THRESHOLD` 0.35–0.85 × `BM25_HALF` 0.4 / 0.8 / 1.2）没有优于 0.35 的点（阈值 > 0.65 才开始掉召回），**维持 `0.35` / `BM25_HALF=0.8`**。
+
+### S7 · 端到端评测
 
 S7 落地后在本节写入评测报告（注明数据集版本、快照日期和实际模型）。目标指标以 `design/docs/S7-eval.md §10.2` 为准：
 

@@ -344,6 +344,7 @@ def sync_filings(
                         published_at=meta.published_at,
                         owner_user_id=None,      # 同步脚本下载的定期报告是公共文档
                         doc_key=meta.announcement_id or pdf_path.name,
+                        section_filter=True,     # S1-rag.md §3.4：定期报告只入目标章节 + 三大报表主表
                     )
                 except Exception as exc:  # noqa: BLE001 - 单份报告失败不拖垮整只股票（部分失败语义）
                     logger.warning("同步定期报告失败 %s %s：%s", code, meta.title, exc)

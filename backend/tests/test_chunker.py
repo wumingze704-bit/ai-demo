@@ -24,10 +24,10 @@ from app.scripts import seed_data
 
 
 def _seed_doc(tmp_path: Path) -> ParsedDocument:
-    """生成并解析 300750 2026Q3 样例 xlsx（含 1 张 10 行表格 + 经营讨论/风险提示段落）。"""
+    """生成并解析 300750 2026Q3 样例 xlsx（含 1 张 10 行表格 + 经营讨论/风险提示段落；数值取自 fixture 集）。"""
     path = tmp_path / "300750_2026Q3_report.xlsx"
     seed_data.write_financial_xlsx(
-        seed_data.COMPANY_BY_CODE["300750"], "2026Q3", seed_data.METRICS[("300750", "2026Q3")], path
+        seed_data.sample_company("300750"), "2026Q3", seed_data.sample_metrics("300750", "2026Q3"), path
     )
     return parse_xlsx(path)
 

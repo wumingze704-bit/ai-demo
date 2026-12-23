@@ -374,6 +374,39 @@ def fetch_active_chunks(
             conn.close()
 
 
+_SQL_NEWS_BY_STOCK = (
+    "SELECT title, summary, url, source, published_at, suspicious FROM news_items"
+    " WHERE stock_code = ? ORDER BY published_at DESC, id DESC LIMIT ?"
+)
+
+
+def fetch_news_items(
+    stock_code: str,
+    *,
+    limit: int = 20,
+    conn: sqlite3.Connection | None = None,
+    db_path: Path | str | None = None,
+) -> list[dict[str, object]]:
+    """读某只股票最近同步的新闻（`news_items`；T1-10 / 工具 3 的“失败回退最近一次同步的数据”）。
+
+    红线 2：代码先过正则，SQL 是固定常量 + `?` 占位；红线 12：`suspicious` 一并带出（下游知道这条不可信）。
+    """
+    validate_stock_code(stock_code)
+    if limit < 1:
+        raise InvalidQueryParam("limit 必须 ≥ 1")
+    own_conn = conn is None
+    if conn is None:
+        conn = connect_readonly(db_path)
+    try:
+        rows = conn.execute(_SQL_NEWS_BY_STOCK, (stock_code, limit)).fetchall()
+        return [dict(row) for row in rows]
+    except sqlite3.Error as exc:
+        raise SqliteDbError(f"fetch_news_items 执行失败：{exc}") from exc
+    finally:
+        if own_conn:
+            conn.close()
+
+
 def explain_query_plan(conn: sqlite3.Connection, sql: str, params: Sequence[object] = ()) -> list[str]:
     """返回 `EXPLAIN QUERY PLAN` 的 detail 行（测试断言“走索引”用；S2-infra.md §4.9）。
 

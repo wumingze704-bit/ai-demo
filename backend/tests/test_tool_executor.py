@@ -44,15 +44,23 @@ async def _no_sleep(delay: float) -> None:
 
 @pytest.fixture()
 def seeded(tmp_path: Path):
-    """生成 seed 数据（sqlite + sentiment_mock.json），并构造使用临时库的 Executor。"""
-    seed_data.generate_all(tmp_path)
-    db_path = tmp_path / "seed.sqlite"
-    context = ToolContext(db_path=db_path, sentiment_path=tmp_path / "sentiment_mock.json")
+    """用 fixture 集建临时库（stocks / financial_metrics / news_items），并构造使用该库的 Executor。"""
+    db_path = tmp_path / "fixture.sqlite"
+    seed_data.build_fixture_db(db_path, ingest_docs=False)
+    context = ToolContext(db_path=db_path)
     executor = SafeToolExecutor(context=context, backoff_base_s=0, sleep=_no_sleep)
     try:
         yield executor, db_path, tmp_path
     finally:
         executor.close()
+
+
+def _fixture_metric(code: str, period: str, metric_key: str) -> float:
+    """从 fixture 集取某个科目的真实值（元），用于断言 query_financial_db 的返回。"""
+    from app.market_data.fixture_provider import FixtureProvider
+
+    items = FixtureProvider(seed_data.DEFAULT_FIXTURE_DIR).fetch_statements(code, 8)
+    return next(item.value for item in items if item.report_period == period and item.metric_key == metric_key)
 
 
 def _tool_calls(db_path: Path) -> list[dict[str, Any]]:
@@ -103,12 +111,12 @@ def test_registry_declares_five_tools_with_stable_schema() -> None:
 
 
 def test_query_financial_db_success_and_tool_calls_logged(seeded) -> None:
-    """g01：query_financial_db 查到茅台 2026Q3 营业收入 1297.5；envelope 六字段；tool_calls 留痕（args_hash 非原文）。"""
+    """g01：query_financial_db 查到茅台 2026Q3 营业收入（fixture 真实值）；envelope 六字段；tool_calls 留痕。"""
     executor, db_path, _ = seeded
     result = asyncio.run(
         executor.execute(
             "query_financial_db",
-            {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["revenue"]},
+            {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["operate_income"]},
             intent="metric_lookup",
             trace_id="tr-q1",
         )
@@ -118,7 +126,8 @@ def test_query_financial_db_success_and_tool_calls_logged(seeded) -> None:
     assert result.data["count"] == 1
     row = result.data["rows"][0]
     assert row["stock_code"] == "600519" and row["report_period"] == "2026Q3"
-    assert row["metric_name"] == "营业收入" and row["value"] == pytest.approx(1297.5) and row["unit"] == "亿元"
+    assert row["metric_key"] == "operate_income" and row["metric_name"] == "营业收入"
+    assert row["value"] == pytest.approx(_fixture_metric("600519", "2026Q3", "operate_income")) and row["unit"] == "元"
     # S2-infra.md §4.5 步骤 6：统一 envelope 恰好 6 个字段
     assert set(result.to_dict()) == {"ok", "data", "source", "confidence", "latency_ms", "error"}
     assert result.to_dict()["ok"] is True and result.to_dict()["error"] is None
@@ -134,7 +143,7 @@ def test_query_financial_db_success_and_tool_calls_logged(seeded) -> None:
 def test_whitelist_denies_unauthorized_and_unknown_tool(seeded) -> None:
     """红线 5：`allowed_tools[intent]` 越权 → tool_denied；未知工具 → tool_denied；均写 tool_calls(status=denied)。"""
     executor, db_path, _ = seeded
-    args = {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["revenue"]}
+    args = {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["operate_income"]}
 
     # chitchat 不允许调用任何工具（g06：不调用工具）
     denied = asyncio.run(executor.execute("query_financial_db", args, intent="chitchat", trace_id="tr-deny"))
@@ -153,20 +162,22 @@ def test_whitelist_denies_unauthorized_and_unknown_tool(seeded) -> None:
 def test_schema_error_retries_once_with_repaired_args(seeded) -> None:
     """S2-infra.md §4.5 步骤 2：参数非法（非法股票代码）→ 错误回给模型重生成最多 1 次 → 修复后成功。"""
     executor, db_path, _ = seeded
-    bad_args = {"stock_code": "12345X", "report_period": "2026Q3", "metrics": ["revenue"]}
+    bad_args = {"stock_code": "12345X", "report_period": "2026Q3", "metrics": ["operate_income"]}
     retry_calls: list[tuple[str, str]] = []
 
     def repair(tool_name: str, args: Any, error: str) -> dict:
         """模拟模型根据校验错误重生成参数（把非法代码改成 600519）。"""
         retry_calls.append((tool_name, error))
-        return {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["revenue"]}
+        return {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["operate_income"]}
 
     result = asyncio.run(
         executor.execute(
             "query_financial_db", bad_args, intent="metric_lookup", trace_id="tr-schema", args_retry_fn=repair
         )
     )
-    assert result.ok is True and result.data["rows"][0]["value"] == pytest.approx(1297.5)
+    assert result.ok is True and result.data["rows"][0]["value"] == pytest.approx(
+        _fixture_metric("600519", "2026Q3", "operate_income")
+    )
     assert len(retry_calls) == 1
     assert retry_calls[0][0] == "query_financial_db" and "stock_code" in retry_calls[0][1]
     # 最终留痕为成功（ok）
@@ -296,7 +307,7 @@ def test_timeout_retries_once_and_degrades(tmp_path: Path) -> None:
 def test_cache_hit_marks_source_cache(seeded) -> None:
     """S2-infra.md §4.5 步骤 5 / T2-03：相同参数第二次调用命中缓存（source="缓存"、cached=True），仍全量留痕。"""
     executor, db_path, _ = seeded
-    args = {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["revenue"]}
+    args = {"stock_code": "600519", "report_period": "2026Q3", "metrics": ["operate_income"]}
     first = asyncio.run(executor.execute("query_financial_db", args, intent="metric_lookup"))
     second = asyncio.run(executor.execute("query_financial_db", args, intent="metric_lookup"))
     assert first.ok is True and first.cached is False and first.source == "SQLite"
@@ -343,36 +354,44 @@ def test_calculate_metric_variants_and_errors(seeded) -> None:
     assert "previous" in (missing.error or "")
 
 
-def test_fetch_market_sentiment_scenarios_windows_and_degradation(seeded) -> None:
-    """g03/g12：auto 场景按资产负债率 >80% 选 high_risk；window 累计过滤；未知标的降级空数据；缓存命中。"""
-    executor, _, tmp_path = seeded
+def test_fetch_market_sentiment_reads_news_items_with_windows(seeded) -> None:
+    """工具 3：读 `news_items`（T1-10 起不再读 mock JSON）；window 累计过滤；auto 场景按负债率；未知标降级；缓存命中。"""
+    executor, db_path, _ = seeded
 
-    # 300750 2026Q3 资产负债率 85% → auto 选 high_risk（含 high_debt 风险标记、负面条目）
+    # 600606（地产，fixture 真实负债率 > 80%）→ auto 判 high_risk，带 high_debt 标记
     high = asyncio.run(
         executor.execute(
             "fetch_market_sentiment",
-            {"stock_code": "300750", "window": "30d"},
+            {"stock_code": "600606", "window": "30d"},
             intent="sentiment_analysis",
         )
     )
-    assert high.ok is True and high.source == "Mock" and high.degraded is False
-    assert high.data["scenario"] == "high_risk"
-    assert "high_debt" in high.data["risk_flags"]
-    assert len(high.data["items"]) == 3 and all(item.get("source") for item in high.data["items"])
+    assert high.ok is True and high.source == "SQLite" and high.degraded is False
+    assert high.data["scenario"] == "high_risk" and "high_debt" in high.data["risk_flags"]
+    assert high.data["items"] and all(item["title"] for item in high.data["items"])
+    assert all(item["source"] for item in high.data["items"])
     assert high.data["sources"]  # 含 source（g03 断言）
+    assert all(item["window"] in {"1d", "7d", "30d"} for item in high.data["items"])
 
-    # 7d 为累计语义：包含 1d + 7d 条目（2 条）
+    # window 是累计语义：1d ⊆ 7d ⊆ 30d，且 7d 里只出现 1d/7d 两个桶
     week = asyncio.run(
         executor.execute(
             "fetch_market_sentiment",
-            {"stock_code": "300750", "window": "7d"},
+            {"stock_code": "600606", "window": "7d"},
             intent="sentiment_analysis",
         )
     )
-    assert week.ok is True and len(week.data["items"]) == 2
-    assert {item["window"] for item in week.data["items"]} == {"1d", "7d"}
+    day = asyncio.run(
+        executor.execute(
+            "fetch_market_sentiment",
+            {"stock_code": "600606", "window": "1d"},
+            intent="sentiment_analysis",
+        )
+    )
+    assert len(day.data["items"]) <= len(week.data["items"]) <= len(high.data["items"])
+    assert {item["window"] for item in week.data["items"]} <= {"1d", "7d"}
 
-    # 600519 资产负债率 23% → normal；且相同参数第二次命中缓存（TTL 60s）
+    # 600519（负债率 < 80%）→ normal；同参数第二次命中缓存（TTL 60s）
     normal = asyncio.run(
         executor.execute(
             "fetch_market_sentiment",
@@ -390,23 +409,23 @@ def test_fetch_market_sentiment_scenarios_windows_and_degradation(seeded) -> Non
     )
     assert cached.cached is True and cached.source == "缓存"
 
-    # 显式指定 normal 场景（覆盖 auto 判定）
-    normal_ctx = ToolContext(
-        db_path=executor.context.db_path,
-        sentiment_path=tmp_path / "sentiment_mock.json",
-        sentiment_scenario="normal",
+    # 显式指定 normal 覆盖 auto 判定
+    explicit = SafeToolExecutor(
+        context=ToolContext(db_path=db_path, sentiment_scenario="normal"), backoff_base_s=0, sleep=_no_sleep
     )
-    explicit = SafeToolExecutor(context=normal_ctx, backoff_base_s=0, sleep=_no_sleep)
-    forced = asyncio.run(
-        explicit.execute(
-            "fetch_market_sentiment",
-            {"stock_code": "300750", "window": "7d"},
-            intent="sentiment_analysis",
+    try:
+        forced = asyncio.run(
+            explicit.execute(
+                "fetch_market_sentiment",
+                {"stock_code": "600606", "window": "30d"},
+                intent="sentiment_analysis",
+            )
         )
-    )
-    assert forced.ok is True and forced.data["scenario"] == "normal"
+        assert forced.ok is True and forced.data["scenario"] == "normal"
+    finally:
+        explicit.close()
 
-    # 红线 10：mock 未覆盖的标的 → 降级空数据（ok=True + degraded=True + source=降级），不抛 500
+    # 红线 10：fixture 里没有该标的的同步新闻（000001）→ 降级空数据（ok=True + degraded=True + source=降级）
     unknown = asyncio.run(
         executor.execute(
             "fetch_market_sentiment",
@@ -532,20 +551,27 @@ def test_ask_clarify_returns_structured_question(seeded) -> None:
     assert result.data == {"question": "请确认报告期", "options": ["2026Q2", "2026Q3"]}
 
 
-def test_missing_sentiment_file_degrades_to_tool_unavailable(seeded) -> None:
-    """红线 10：mock 舆情文件缺失 → 工具返回 ok=False + tool_unavailable（不裸 500），并留痕 error。"""
-    _, db_path, tmp_path = seeded
-    context = ToolContext(db_path=db_path, sentiment_path=tmp_path / "missing.json")
-    executor = SafeToolExecutor(context=context, backoff_base_s=0, sleep=_no_sleep)
+def test_sentiment_without_news_table_degrades_to_tool_unavailable(tmp_path: Path) -> None:
+    """红线 10：库里读不到新闻（无库 / 无表）→ 工具返回 ok=False + tool_unavailable（不裸 500）。"""
+    import sqlite3
+
+    # 造一个没有 news_items 表的库：读新闻会抛 SqliteDbError → 工具转 ToolUnavailableError
+    broken_db = tmp_path / "broken.sqlite"
+    conn = sqlite3.connect(broken_db)
+    try:
+        conn.execute("CREATE TABLE unrelated (x INTEGER)")
+        conn.commit()
+    finally:
+        conn.close()
+    executor = SafeToolExecutor(context=ToolContext(db_path=broken_db), backoff_base_s=0, sleep=_no_sleep)
     result = asyncio.run(
         executor.execute(
             "fetch_market_sentiment",
-            {"stock_code": "300750", "window": "7d"},
+            {"stock_code": "600606", "window": "7d"},
             intent="sentiment_analysis",
             trace_id="tr-missing",
         )
     )
     assert result.ok is False and result.status == STATUS_ERROR
     assert "tool_unavailable" in (result.error or "")
-    assert _tool_calls(db_path)[-1]["status"] == "error"
 

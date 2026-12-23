@@ -34,6 +34,9 @@ _NOISE_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 # 章节标题：中文序号开头（一、二、…）
 _HEADING_ORDINAL_RE = re.compile(r"^[一二三四五六七八九十]+、")
+# 章级标题（真实年报：“第三节 管理层讨论与分析” / “第三章 …”）；长度受限，避免把整段正文当标题
+_CHAPTER_HEADING_RE = re.compile(r"^第[一二三四五六七八九十]+[节章]")
+_CHAPTER_HEADING_MAX_LEN = 40
 # 已知章节名（不带序号时的标题，如 xlsx 里单独一行的“经营情况讨论与分析”“风险提示”）
 _KNOWN_HEADINGS: set[str] = {
     "主要财务指标",
@@ -302,8 +305,16 @@ def _distinct_texts(row: Sequence[Any]) -> list[str]:
 
 
 def _looks_like_heading(text: str) -> bool:
-    """文本是否像章节标题：中文序号开头（一、二、…）或命中已知章节名。"""
-    return bool(_HEADING_ORDINAL_RE.match(text)) or text in _KNOWN_HEADINGS
+    """文本是否像章节标题：中文序号开头（一、二、…）、章级序号（第X节 / 第X章）或命中已知章节名。
+
+    为什么要认 `第X节 / 第X章`：真实年报的章标题就是“第三节 管理层讨论与分析”，
+    不认的话 `section` 只会落到章内小标题上，章节截取（S1-rag.md §3.4）就命不中目标章节。
+    """
+    return (
+        bool(_HEADING_ORDINAL_RE.match(text))
+        or (bool(_CHAPTER_HEADING_RE.match(text)) and len(text) <= _CHAPTER_HEADING_MAX_LEN)
+        or text in _KNOWN_HEADINGS
+    )
 
 
 def _first_cell_is_bold(ws: Any, row_number: int, row: Sequence[Any]) -> bool:

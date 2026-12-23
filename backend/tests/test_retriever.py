@@ -28,14 +28,18 @@ DIM = 64
 
 @pytest.fixture()
 def rag_env(tmp_path: Path):
-    """准备检索环境：2 份 xlsx（茅台 / 宁德时代 2026Q3）入库到临时 SQLite + local Qdrant。"""
-    seed_data.generate_all(tmp_path)
+    """准备检索环境：2 份样例 xlsx（茅台 / 宁德 2026Q3，数值取自 fixture 集）入库到临时 SQLite + local Qdrant。"""
     db_path = tmp_path / "ingest.sqlite"
     store = VectorStore(mode="local", path=tmp_path / "qdrant", dim=DIM)
     embedder = EmbeddingClient(dim=DIM)  # 无 API → 本地哈希兜底（degraded 标注）
     for code, period in (("600519", "2026Q3"), ("300750", "2026Q3")):
+        doc_path = tmp_path / "seed" / f"{code}_{period}_report.xlsx"
+        doc_path.parent.mkdir(parents=True, exist_ok=True)
+        seed_data.write_financial_xlsx(
+            seed_data.sample_company(code), period, seed_data.sample_metrics(code, period), doc_path
+        )
         result = ingest_file(
-            tmp_path / "seed" / f"{code}_{period}_report.xlsx",
+            doc_path,
             code,
             period,
             db_path=db_path,
@@ -80,10 +84,11 @@ def test_retrieve_returns_expected_chunk_with_citation(rag_env) -> None:
     assert first.source == "300750_2026Q3_report.xlsx"
     assert first.score >= 0.35  # 阈值 0.35 以上才保留
     assert len(first.snippet) <= SNIPPET_MAX_CHARS
-    # 命中内容与问题相关：表格里 85（资产负债率）或“资产负债率”字样
+    # 命中内容与问题相关：表格里有“资产负债率”与宁德 2026Q3 的真实值（取自 fixture 集）
     joined = " ".join(c.snippet for c in result.citations)
+    expected_debt = seed_data.sample_metrics("300750", "2026Q3")["debt_ratio"]
     assert "资产负债率" in joined
-    assert "85" in joined
+    assert f"{expected_debt:.1f}" in joined
     # DI-001：stock_code 槽位有值必带 → 全部命中都属于 300750（不会混入 600519）
     assert all("600519" not in c.source for c in result.citations)
     assert all(c.chunk_id for c in result.citations)  # citation 与 chunk 一一对应（chunk_id 非空）
@@ -106,14 +111,15 @@ def test_retrieve_respects_stock_code_filter(rag_env) -> None:
     assert result.rag_hit is True
     assert all("600519" in c.source for c in result.citations)
     joined = " ".join(c.snippet for c in result.citations)
-    assert "营业收入" in joined and "1297.5" in joined
+    expected_revenue = seed_data.sample_metrics("600519", "2026Q3")["revenue"]
+    assert "营业收入" in joined and f"{expected_revenue:.1f}" in joined
 
 
 def test_low_score_query_returns_empty_and_rag_hit_false(rag_env) -> None:
     """步骤 6 无依据兜底：无关/低分 query → citations 空、rag_hit=false、显式 fallback_message（不生成式猜）。"""
     db_path, store, embedder, _ = rag_env
     with Retriever(db_path=db_path, vector_store=store, embedding_client=embedder) as retriever:
-        for query in ("今天天气怎么样", "宁德时代最近有什么利空消息", "帮我写一首诗"):
+        for query in ("今天天气怎么样", "帮我写一首诗", "怎么申请年假"):
             result = retriever.retrieve(query)
             assert result.rag_hit is False, query
             assert result.chunks == [] and result.citations == [], query

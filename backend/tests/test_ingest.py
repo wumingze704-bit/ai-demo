@@ -29,9 +29,9 @@ DIM = 16
 
 
 def _make_xlsx(path: Path, stock_code: str = "300750", period: str = "2026Q3") -> Path:
-    """用 seed_data 生成一份样例 xlsx 到指定路径（内容可变 → 用于版本测试）。"""
+    """生成一份样例 xlsx 到指定路径（数值取自 fixture 集；内容可变 → 用于版本测试）。"""
     seed_data.write_financial_xlsx(
-        seed_data.COMPANY_BY_CODE[stock_code], period, seed_data.METRICS[(stock_code, period)], path
+        seed_data.sample_company(stock_code), period, seed_data.sample_metrics(stock_code, period), path
     )
     return path
 
@@ -96,8 +96,8 @@ def test_new_version_deactivates_old_version(tmp_path: Path) -> None:
         v1 = ingest_file(xlsx, "300750", "2026Q3", db_path=db_path, vector_store=store, embedding_client=embedder)
         assert v1.status == "success" and v1.version == 1
 
-        # 用不同内容覆盖同名文件（同 doc_id）：换成茅台 2026Q2 的数据 → 内容指纹变化
-        _make_xlsx(xlsx, stock_code="600519", period="2026Q2")
+        # 用不同内容覆盖同名文件（同 doc_id）：换成茅台 2026H1 的数据 → 内容指纹变化
+        _make_xlsx(xlsx, stock_code="600519", period="2026H1")
         v2 = ingest_file(xlsx, "300750", "2026Q3", db_path=db_path, vector_store=store, embedding_client=embedder)
         assert v2.status == "success"
         assert v2.version == 2  # 版本递增（S1-rag.md §4.4 离线步骤 5）
@@ -147,7 +147,7 @@ def test_bm25_index_from_sqlite_and_filters(tmp_path: Path) -> None:
 
         index = BM25Index.from_sqlite(db_path)
         assert len(index) == result.chunks
-        top = index.get_top_n("宁德时代 资产负债率 85", n=5)
+        top = index.get_top_n("宁德时代 资产负债率", n=5)
         assert top, "BM25 应能召回含“资产负债率”的 chunk"
         assert any("资产负债率" in doc.text for doc, _ in top)
         # 过滤：库中没有 600519 的 chunk → 空
@@ -195,11 +195,14 @@ def test_qdrant_unavailable_degrades_to_sqlite_only(tmp_path: Path) -> None:
 
 
 def test_ingest_seed_docs_helper_is_idempotent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`scripts/ingest_docs.py` 一键入库：4 份 xlsx 成功；第二次全部 skipped_duplicate。"""
-    # 生成 8 个样例文件（4 xlsx + 4 pdf）到 tmp_path/seed、tmp_path/seed.sqlite
-    seed_data.generate_all(tmp_path)
+    """`scripts/ingest_docs.py` 一键入库：4 份样例 xlsx 成功；第二次全部 skipped_duplicate。"""
+    # 用 fixture 数据渲染 4 份样例 xlsx（2 公司 × 2 期）到 tmp_path/seed
     seed_dir = tmp_path / "seed"
-    db_path = tmp_path / "ingest.sqlite"  # 独立库：不与被 seed_data 重建的 seed.sqlite 混用
+    seed_dir.mkdir()
+    for code in ("600519", "300750"):
+        for period in ("2026H1", "2026Q3"):
+            _make_xlsx(seed_dir / f"{code}_{period}_report.xlsx", stock_code=code, period=period)
+    db_path = tmp_path / "ingest.sqlite"
     qdrant_path = tmp_path / "qdrant"
 
     # 固定使用默认 Settings（local 模式，不读本机 .env / 不触发真实 API 调用）
@@ -211,8 +214,8 @@ def test_ingest_seed_docs_helper_is_idempotent(tmp_path: Path, monkeypatch: pyte
     assert len(first) == 4  # 2 公司 × 2 期（默认只入库 xlsx）
     assert all(r.status == "success" for r in first)
     assert sorted(r.file_name for r in first) == [
-        "300750_2026Q2_report.xlsx", "300750_2026Q3_report.xlsx",
-        "600519_2026Q2_report.xlsx", "600519_2026Q3_report.xlsx",
+        "300750_2026H1_report.xlsx", "300750_2026Q3_report.xlsx",
+        "600519_2026H1_report.xlsx", "600519_2026Q3_report.xlsx",
     ]
     # 文件名解析：非法命名返回 None
     assert ingest_docs.parse_seed_file_name("readme.txt") is None

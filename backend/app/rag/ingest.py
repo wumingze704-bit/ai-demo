@@ -26,6 +26,7 @@ from app.rag.chunker import chunk_document
 from app.rag.embedding import EmbeddingClient, default_embedding_client
 from app.rag.parser import parse_file
 from app.rag.scan import scan_many
+from app.rag.sections import filter_report_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,7 @@ def ingest_file(
     published_at: str | None = None,
     owner_user_id: str | None = None,
     doc_key: str | None = None,
+    section_filter: bool = False,
 ) -> IngestResult:
     """入库单个文件（.xlsx / .pdf / .md），返回 `IngestResult`（幂等 / 版本 / 降级信息）。
 
@@ -156,7 +158,9 @@ def ingest_file(
     - `task_id`：`POST /api/upload` 外部传入时使用；缺省按 S2-infra.md §4.10 公式计算；
     - `source` / `source_url` / `published_at`：文档来源（`cninfo` / `upload` / `fixture`）与公告链接、日期；
     - `owner_user_id`：为空 = 公共文档（同步脚本 / fixture），非空 = 上传者私有（红线 9）；
-    - `doc_key`：`doc_id` 的去重键（默认文件名；巨潮公告传公告 id，见 `compute_doc_id`）。
+    - `doc_key`：`doc_id` 的去重键（默认文件名；巨潮公告传公告 id，见 `compute_doc_id`）；
+    - `section_filter`：True 时先做**章节截取**（`rag.sections.filter_report_blocks`，S1-rag.md §3.4：只留
+      管理层讨论与分析 / 重要事项 / 风险因素等 + 三大报表主表，跳过财务附注）；用户上传的普通文档保持 False。
     失败：入参非法直接抛（不建任务记录）；解析/写入异常 → 记录 `ingest_tasks.status='failed'` 并返回 failed 结果。
     """
     # 红线 2：入参先过正则，非法直接拒绝（不产生任何 DB 副作用）
@@ -213,6 +217,16 @@ def ingest_file(
     try:
         # 1) 解析 → 2) 语义切分（表格整表一个 chunk）
         parsed = parse_file(path, ocr_enabled=ocr_enabled)
+        if section_filter:
+            # S1-rag.md §3.4 章节截取：定期报告只入目标章节 + 三大报表主表（命中率写日志）
+            parsed, stats = filter_report_blocks(parsed)
+            logger.info(
+                "章节截取 %s：kept=%d/%d hit_rate=%.2f",
+                path.name,
+                stats.kept_blocks,
+                stats.total_blocks,
+                stats.hit_rate,
+            )
         chunks = chunk_document(parsed)
         if not chunks:
             raise ValueError("文档解析后没有可用内容（chunks=0）")

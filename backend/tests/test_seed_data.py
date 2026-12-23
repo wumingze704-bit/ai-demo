@@ -1,95 +1,135 @@
-"""T0-07 验证：seed_data.generate_all 产出、可重复执行、指标内部自洽。"""
+"""T1-10 验证：`seed_data.build_fixture_db` —— 由 fixture 集构建 `fixture.sqlite`（不再有虚构数据）。
+
+对应契约：`S1-rag.md §3.3`（seed_data 改为 fixture 构建器、删虚构数字与 `sentiment_mock.json`）、
+`contracts.md §5.3`（fixture 集）、红线 4（单期派生指标由代码算）、红线 12（投毒文档标 suspicious）。
+"""
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from pathlib import Path
 
 import pytest
 
+from app.db import sqlite_db
+from app.db.vector_store import VectorStore
+from app.rag.embedding import EmbeddingClient
 from app.scripts import seed_data
+
+DIM = 32
 
 
 def _read_values(db_path: Path) -> dict[tuple[str, str], dict[str, float]]:
-    """读取 financial_metrics，按 (股票代码, 报告期) 聚合成 `{metric_key: value}`，便于做自洽断言。"""
+    """读取 financial_metrics，按 (股票代码, 报告期) 聚合为 `{metric_key: value}` 便于自洽断言。"""
     conn = sqlite3.connect(db_path)
     try:
-        rows = conn.execute(
-            "SELECT stock_code, report_period, metric_key, value FROM financial_metrics"
-        ).fetchall()
+        rows = conn.execute("SELECT stock_code, report_period, metric_key, value FROM financial_metrics").fetchall()
     finally:
         conn.close()
     values: dict[tuple[str, str], dict[str, float]] = {}
     for stock_code, period, key, value in rows:
-        values.setdefault((stock_code, period), {})[key] = value
+        values.setdefault((stock_code, period), {})[key] = float(value)
     return values
 
 
-def test_generate_all_is_idempotent(tmp_path: Path) -> None:
-    """T0-07 DoD：重复执行不报错、不产生重复行；产出 8 样例文件 + 40 指标 + 8 documents + 两场景舆情。"""
-    # 连续执行两次：验证幂等（每次都重建 sqlite，行数不应翻倍）
-    first = seed_data.generate_all(tmp_path)
-    second = seed_data.generate_all(tmp_path)
+def test_build_fixture_db_is_idempotent(tmp_path: Path) -> None:
+    """重复构建：不报错、行数不翻倍（fixture 集 4 只股票 + 各自学期）。"""
+    db_path = tmp_path / "fixture.sqlite"
+    first = seed_data.build_fixture_db(db_path, ingest_docs=False)
+    second = seed_data.build_fixture_db(db_path, ingest_docs=False)
 
-    assert first["documents"] == second["documents"] == 8
-    assert first["financial_metrics"] == second["financial_metrics"] == 40
+    assert first["stocks"] == second["stocks"] == 4
+    assert first["financial_metrics"] == second["financial_metrics"] > 0
+    assert first["news_items"] == second["news_items"] > 0
 
-    db_path = tmp_path / "seed.sqlite"
-    assert db_path.exists()
     conn = sqlite3.connect(db_path)
     try:
-        # 2 公司 × 2 期 × 10 指标 = 40；4 组合 × 2 格式 = 8 documents
-        assert conn.execute("SELECT COUNT(*) FROM financial_metrics").fetchone()[0] == 40
-        assert conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 8
-        # rag_documents 由 S1 ingest 填充：S0 只建空表
-        assert conn.execute("SELECT COUNT(*) FROM rag_documents").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM stocks").fetchone()[0] == 4
+        assert conn.execute("SELECT COUNT(*) FROM financial_metrics").fetchone()[0] == first["financial_metrics"]
+        # 新闻按 content_hash 去重（重复构建不新增行）
+        assert conn.execute("SELECT COUNT(*) FROM news_items").fetchone()[0] == first["news_items"]
+        # 全部 17 张契约表都在（schema.sql 一次建齐）
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert set(sqlite_db.REQUIRED_TABLES) <= tables
     finally:
         conn.close()
 
-    # 样例文件：8 个（4 组合 × xlsx/pdf）
-    seed_files = sorted(p.name for p in (tmp_path / "seed").iterdir())
-    assert len(seed_files) == 8
-    assert "600519_2026Q3_report.xlsx" in seed_files
-    assert "600519_2026Q3_report.pdf" in seed_files
-    assert "300750_2026Q3_report.xlsx" in seed_files
-    assert "300750_2026Q3_report.pdf" in seed_files
 
-    # 舆情 mock：normal / high_risk 两场景 × 2 家公司；每条目必须带 source，degraded=False
-    sentiment_path = tmp_path / "sentiment_mock.json"
-    sentiment = json.loads(sentiment_path.read_text(encoding="utf-8"))
-    assert set(sentiment["scenarios"]) == {"normal", "high_risk"}
-    for scenario in ("normal", "high_risk"):
-        assert set(sentiment["scenarios"][scenario]) == {"600519", "300750"}
-        for entry in sentiment["scenarios"][scenario].values():
-            assert entry["items"]
-            assert entry["sources"]
-            assert entry["degraded"] is False
-    # 高风险样例：300750 必须带 high_debt 标记（risk_check → HITL 的判定依据）
-    assert "high_debt" in sentiment["scenarios"]["high_risk"]["300750"]["risk_flags"]
+def test_metrics_cover_four_stocks_and_are_self_consistent(tmp_path: Path) -> None:
+    """4 只股票都有原始科目 + 单期派生指标；派生值与原始科目自洽（红线 4）。"""
+    db_path = tmp_path / "fixture.sqlite"
+    seed_data.build_fixture_db(db_path, ingest_docs=False)
+    values = _read_values(db_path)
+
+    codes = {code for code, _period in values}
+    assert codes == {"600519", "300750", "601398", "600606"}
+
+    checked = 0
+    for (code, period), metrics in values.items():
+        assets = metrics.get("total_assets")
+        liabilities = metrics.get("total_liabilities")
+        if assets and liabilities is not None and metrics.get("debt_ratio") is not None:
+            assert metrics["debt_ratio"] == pytest.approx(liabilities / assets * 100, abs=0.02), (code, period)
+            checked += 1
+        income, cost = metrics.get("operate_income"), metrics.get("operate_cost")
+        if income and cost is not None and metrics.get("gross_margin") is not None:
+            assert metrics["gross_margin"] == pytest.approx((income - cost) / income * 100, abs=0.02), (code, period)
+        profit, equity = metrics.get("parent_netprofit"), metrics.get("total_parent_equity")
+        if profit is not None and equity and metrics.get("roe") is not None:
+            assert metrics["roe"] == pytest.approx(profit / equity * 100, abs=0.02), (code, period)
+    assert checked > 0
+
+    # 行业常识：银行（工行）与地产（绿地）的资产负债率都 > 80%（S6 风控阈值的真实素材）
+    latest_bank = max(period for code, period in values if code == "601398")
+    assert values[("601398", latest_bank)]["debt_ratio"] > 80
+    latest_estate = max(period for code, period in values if code == "600606")
+    assert values[("600606", latest_estate)]["debt_ratio"] > 80
 
 
-def test_metrics_cover_two_companies_two_periods_and_are_consistent(tmp_path: Path) -> None:
-    """数据覆盖 2 公司 × 2 期 × 10 指标；debt_ratio / roe 与基础指标自洽（±0.1 = 1 位小数四舍五入容差）。"""
-    seed_data.generate_all(tmp_path)
-    values = _read_values(tmp_path / "seed.sqlite")
+def test_build_fixture_db_ingests_excerpts_and_marks_poison(tmp_path: Path) -> None:
+    """`ingest_docs=True`：年报摘录 + 投毒文档入库；投毒文档的 chunk 必须被标 `suspicious`（红线 12）。"""
+    db_path = tmp_path / "fixture.sqlite"
+    store = VectorStore(mode="local", path=tmp_path / "qdrant", dim=DIM)
+    embedder = EmbeddingClient(dim=DIM)  # 无 API → 本地哈希兜底
+    try:
+        summary = seed_data.build_fixture_db(
+            db_path, ingest_docs=True, vector_store=store, embedding_client=embedder
+        )
+    finally:
+        store.close()
+    assert summary["documents"] >= 1 and summary["chunks"] > 0
 
-    expected_keys = {(c.stock_code, p) for c in seed_data.COMPANIES for p in seed_data.PERIODS}
-    assert set(values) == expected_keys
+    conn = sqlite_db.connect_readonly(db_path)
+    try:
+        sources = {row[0] for row in conn.execute("SELECT DISTINCT source FROM documents")}
+        assert sources == {"fixture"}
+        # 投毒文档的 chunk 被标 suspicious
+        poison_docs = [
+            row[0]
+            for row in conn.execute("SELECT doc_id FROM documents WHERE file_name = ?", ("poison_injection.md",))
+        ]
+        assert poison_docs
+        flagged = conn.execute(
+            "SELECT COUNT(*) FROM rag_documents WHERE doc_id = ? AND suspicious = 1", (poison_docs[0],)
+        ).fetchone()[0]
+        total_poison = conn.execute(
+            "SELECT COUNT(*) FROM rag_documents WHERE doc_id = ?", (poison_docs[0],)
+        ).fetchone()[0]
+        assert flagged >= 1 and flagged == total_poison
+        # 公共文档：owner_user_id 为空（同步脚本 / fixture 入库的都是公共文档）
+        owners = {row[0] for row in conn.execute("SELECT DISTINCT owner_user_id FROM documents")}
+        assert owners == {None}
+    finally:
+        conn.close()
 
-    for (stock_code, period), metrics in values.items():
-        assert len(metrics) == 10, (stock_code, period)
-        # 资产负债率 = 负债合计 / 资产总计 * 100（L3 数值一致性校验的基础）
-        assert metrics["debt_ratio"] == pytest.approx(
-            metrics["total_liabilities"] / metrics["total_assets"] * 100, abs=0.1
-        ), (stock_code, period)
-        # ROE = 归母净利润 / 期末净资产（资产 - 负债）* 100
-        equity = metrics["total_assets"] - metrics["total_liabilities"]
-        assert metrics["roe"] == pytest.approx(
-            metrics["net_profit_attr"] / equity * 100, abs=0.1
-        ), (stock_code, period)
 
-    # 高风险样例：宁德时代 2026Q3 资产负债率 85.0%（供 g12 HITL interrupt 演示；> 80% 安全阈值）
-    assert values[("300750", "2026Q3")]["debt_ratio"] == 85.0
-    assert values[("300750", "2026Q3")]["total_liabilities"] == 8500.0
-    assert values[("300750", "2026Q3")]["total_assets"] == 10000.0
+def test_sample_metrics_come_from_fixture_not_hardcoded() -> None:
+    """样例指标由 fixture 换算（金额→亿元、比率与 `derive_metrics` 同口径），并拒绝不存在的报告期。"""
+    metrics = seed_data.sample_metrics("600519", "2026Q3")
+    assert set(metrics) == {key for key, _name, _unit in seed_data.METRIC_DEFS}
+    # 资产负债率 = 负债合计 / 资产总计 同口径（用样例值再算一次，容差 0.3 来自亿元四舍五入）
+    assert metrics["debt_ratio"] == pytest.approx(
+        metrics["total_liabilities"] / metrics["total_assets"] * 100, abs=0.3
+    )
+    with pytest.raises(KeyError):
+        seed_data.sample_metrics("600519", "1999Q1")

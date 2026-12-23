@@ -3,9 +3,9 @@
 > 由 AI 在每次涉及本工程的对话中自动读取 / 更新。开工顺序见 `design/README.md §5`（本文件 → `TASKS.md` 当前阶段 → 阶段设计文档 → `contracts.md`）。
 > 本文件只放：状态、停点、下一步、决策与实现口径、踩坑、最近一次验证、未决问题、最近的变更。文件清单与函数签名在 `HANDOVER.md`，任务勾选在 `TASKS.md`。
 
-- 最后更新：2026-12-23（S1 推进：T1-09 完成（market_data + 真实 fixture 集），T1-12 完成，T1-10 / T1-11 进行中）
-- **当前阶段**：**S0 完成**；**S1 进行中**（T1-09 ✅、T1-12 ✅；T1-10 / T1-11 还差 `seed_data` 改造与真 PDF 入库核对；T1-13 未开始）；S2 主体完成。
-- **下一步**：T1-10 收尾（`seed_data.py` → fixture 构建器、删 `sentiment_mock.json`）→ T1-11 收尾（真 PDF 入库 + 清库核对）→ T1-13 检索评测 → T2-09。
+- 最后更新：2026-12-23（**S1 收尾完成**：T1-10 / T1-11 / T1-13 完成，S1 全部 T1-01…T1-13 勾完）
+- **当前阶段**：**S0 ✅、S1 ✅**（T1-01…T1-13 全部完成）；S2 主体完成（T2-09…T2-13 待做）。
+- **下一步**：T2-09（Function Calling + 请求级预算 + `fetch_market_sentiment` 接 `market_data/` + 缓存 300s/30s）→ T2-10 → T2-11 → T2-12 → T2-13 → S3（T3-01 起）。
 
 ---
 
@@ -14,7 +14,7 @@
 | 阶段 | 内容                                     | 状态                                                            |
 | ---- | ---------------------------------------- | --------------------------------------------------------------- |
 | S0   | 目标、架构、技术选型、脚手架             | ✅（T0-01…T0-09 全部完成）                                      |
-| S1   | 数据接入与 RAG                           | 🟡 RAG 主体完成；**T1-09 / T1-12 完成**（真实 fixture 集已录制）；T1-10 / T1-11 收尾中；T1-13 待做 |
+| S1   | 数据接入与 RAG                           | ✅ T1-01…T1-13 全部完成（真实 fixture 集 + 同步脚本 + 定期报告入库 + 入库扫描 + 检索消融）        |
 | S2   | LLM 调用、工具、护栏、稳定性、幂等、追踪 | ✅ 主体完成；T2-09…T2-13 待做                                   |
 | S3   | 端到端流程与最小纵向链路                 | ⬜                                                              |
 | S4   | 意图、记忆、上下文                       | ⬜                                                              |
@@ -28,20 +28,20 @@
 
 ## 2. 上次停点
 
-- **正在做**：T1-10 / T1-11 收尾。已落地：`market_data/` 适配层（T1-09）、真实 fixture 集（4 只股票 + 投毒文档）、`sync_market_data` 同步脚本（财报 / 新闻 / 定期报告 / 快照 / health）、WAL 写连接、`.gitignore`、`owner_user_id` 与 `suspicious` 全链路（schema → ingest → Qdrant → BM25 → Citation）、`rag/sections.py` 章节截取、`rag/scan.py` 入库扫描。
-- **还差**：① `seed_data.py` 改成「读 `tests/fixtures/` 构建 `fixture.sqlite`」并删掉虚构数字与 `sentiment_mock.json`（现在这步一动，`test_seed_data` / `test_parser` / `test_chunker` / `test_ingest` / `test_tool_executor` 都要跟着改，是 T1-10 的收尾大头）；② T1-11 要在开发机用真 PDF 跑一遍 `--filings` 并核对「库里没有旧 seed 语料」；③ T1-13 检索评测（20 条用例 + 四组消融 + 阈值重标定）。
-- **已完成**：T0-01…T0-09、T1-01…T1-09、T1-12、T2-01…T2-08（详见 `HANDOVER.md`）。
+- **正在做**：无（S1 已收尾）。
+- **已完成**：T0-01…T0-09、**T1-01…T1-13**、T2-01…T2-08（详见 `HANDOVER.md`）。
+- **S1 收尾这一轮新增**：`seed_data.py` 改造成 fixture 构建器（`build_fixture_db` + `sample_company/sample_metrics`，删掉虚构数字与 `sentiment_mock.json`）；`fetch_market_sentiment` 改读 `news_items`（T2-09 再接实时拉取 + 缓存）；`ingest_file(section_filter=True)` 接章节截取；解析器认章级标题（`第X节/第X章`）且章节截取只在章级边界开关（真 PDF 从 3 chunk → **25 chunk**）；`evals/retrieval_cases.jsonl`（20 条）+ `evals/retrieval_eval.py`（四组消融 + `--calibrate`），README 写入消融表。
+- **下一步**：T2-09（见 §3）。
 - **设计侧**：2026-12-21 完成重组（S0–S9 + `contracts.md`）、真实数据切换、模型定名、两轮评审修正（决策 D20–D38）；代码尚未按新设计修改，现有代码与设计的差距列在 `HANDOVER.md`「与设计不一致的现状」。
 
 ## 3. 下一步
 
 | 优先级       | 事项（`TASKS.md`）                                              | 依据                                           |
 | ------------ | --------------------------------------------------------------- | ---------------------------------------------- |
-| P0           | T1-09 数据源适配层 + fixture 集录制                             | `S1-rag.md §3.2`、`contracts.md §5.3`、红线 13 |
-| P0           | T1-10 财报同步、WAL、seed 清理、`.gitignore`                    | `S1-rag.md §3.3`                               |
-| P0           | T2-09 Function Calling + 请求级预算；T2-10 流式；T2-13 Mock LLM | `S2-infra.md §3.1、§3.2、§3.5`                 |
+| P0           | T2-09 Function Calling + 请求级预算 + 舆情接 `market_data/`     | `S2-infra.md §3.1、§4.5`、`contracts.md §5.1`  |
+| P0           | T2-10 流式；T2-13 Mock LLM                                      | `S2-infra.md §3.2、§3.5`                       |
 | P0           | S3 最小纵向链路（T3-01…T3-06）                                  | `S3-vertical-slice.md`                         |
-| P1           | T1-11…T1-13、T2-11、T2-12                                       | `S1-rag.md`、`S2-infra.md`                     |
+| P1           | T2-11 `complete_json`、T2-12 缓存命中 token 计量                | `S2-infra.md §3.3、§3.4`                       |
 | P2           | S4 → S9                                                         | 各阶段文档                                     |
 
 ---
@@ -128,14 +128,16 @@
 
 ## 6. 最近一次验证
 
+- **2026-12-23 · 开发机（S1 收尾：T1-10 / T1-11 / T1-13）**：`python -m pytest -q` → **149 passed, 5 warnings**（新增 `tests/test_retrieval_eval.py` 3 条；`test_seed_data` 重写为 fixture 构建器用例）；`python -m app.scripts.seed_data --no-docs` 产物幂等（`test_build_fixture_db_is_idempotent`）；真 PDF 入库实测：`600519_1225114741.pdf`（茅台 2025 年报 1.08MB）开 `section_filter` → **25 chunks / 29.2s**（修章级标题识别前只有 3 chunks）；检索评测 `python -m app.evals.retrieval_eval` → A(仅 BM25) Recall@5 1.000 / MRR 0.969、B(仅向量·本地哈希) 0.635 / 0.708 / 拒答 0.750、C(RRF) 1.000 / 0.906、D(Rerank) 0.688 / 0.688；`--calibrate` 网格（threshold 0.35–0.85 × BM25_HALF 0.4/0.8/1.2）无优于 0.35 的点 → 维持 0.35 / 0.8（表见 README「S1 · 检索评测与消融」）。
 - **2026-12-23 · 开发机（T1-09 / T1-11 / T1-12）**：`python -m pytest -q` → **144 passed, 5 warnings**（新增 `tests/test_market_data.py` 16 条 + `tests/test_owner_isolation.py` 2 条，全部离线：fixture 模式不发外网请求）；真实录制 `python -m app.scripts.record_fixtures` 产出 `tests/fixtures/`（4 只股票：茅台 / 宁德 / 工行 / 绿地，各 8 期报表、10 条新闻、行情快照、3 份定期报告元数据 + 年报摘录 md；`poison/poison_injection.md` 投毒文档）；fixture 模式实跑同步：`MARKET_DATA_PROVIDER=fixture python -m app.scripts.sync_market_data --pool 600519,300750 --filings --news` → `financial_metrics` 352 行 / `news_items` 20 行 / 入库 2 份年报摘录（216 chunk，3 个 chunk 被标 `suspicious`）、`documents.source=cninfo` + `source_url` 正确；检索一跳 `rag_hit=True`、citation 带 `source_url`；归属隔离用例：A 的私有文档 B / 无用户上下文都检索不到、公共文档所有人可见。
 - **2026-12-23 · 开发机（T0-09 ①）**：`cd backend; $env:PYTHONUTF8='1'; python -m compileall -q app tests` 退出码 0；`python -m pytest -q` → **126 passed, 5 warnings in 29.22s**；自写校验脚本扫出 **442 处「文档 + §锚点」引用，0 处失效**（全部命中 `design/docs/` 现存文件与标题）；AST 对比确认 41 个 `.py` 只改了注释 / docstring 与模型默认值（`deepseek-v4-pro`），逻辑未动；旧文档名、旧模型名、旧拒答节点名在 `backend/` 与根目录 md **清零**（只有 `design/` 文档保留历史说明）。
 
 ## 7. 未决问题
 
-- 股票池具体名单（T1-10 选定；必须包含 fixture 集的 4 只，含银行与会触发风控的股票）。
-- AKShare / 巨潮资讯具体函数与字段（T1-09 安装后核对，写在 provider 里）。
 - DeepSeek 的 JSON 输出、缓存命中字段、流式 usage 参数名（T2-10 / T2-11 / T2-12 实现前核对官方文档）。
+- 检索消融里 **D（Rerank）没优于 C（RRF）**：本地无 Embedding API，向量是哈希兜底（噪声大）拖累了 `0.4 × 余弦`；接上真实 Embedding API 后重跑 `python -m app.evals.retrieval_eval` 再定 D/C（README 已写明原因）。
+- 定期报告章节截取命中率：600519 / 300750 的摘录命中率 0.61 / 0.44，工行（601398）为 0、绿地（600606）仅 171 字符（两家年报的章节标题写法与关键词表对不上，或 PDF 抽取文本很少）；T1-11 已交付主链路，关键词表待按真 PDF 再补（不影响 T2 起的工作）。
+- 已关闭（T1 收口时解决）：股票池已定 `STOCK_POOL=600519,300750,601398,600606,000333,600276,002415,000002`（含银行 / 地产 2 只 >80% 负债率）；AKShare / 巨潮的函数与字段已在 `market_data/akshare_provider.py`、`cninfo_provider.py` 里核对并写在注释。
 - `design/README.md §2` 的状态列仍写「S0-foundation.md … ✅（T0-09 待做）」；设计入口文档不擅自改（`design/README.md §4` 流程），等用户确认后一句话更新。
 - 工作区级 `.clinerules/skills/ai-demo-progress-tracker/SKILL.md`（在 `ai-demo/` 之外）仍是旧口径速记（22 篇 docs / 契约 13·15·16）；本轮只改了 `ai-demo/.clinerules/` 内两份规则，工作区副本需用户明确同意后才改。
 
@@ -143,8 +145,8 @@
 
 | 时间       | 变更                                                                                                                                                                                                                            | 下一步            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 2026-12-23 | **S1 收尾（T1-10 / T1-11 / T1-13）**：`seed_data.py` 改为 fixture 构建器（`build_fixture_db` + `sample_company/sample_metrics`，删虚构数字与 `sentiment_mock.json`）；`fetch_market_sentiment` 改读 `news_items`（缓存 300s/30s 留给 T2-09）；`ingest_file(section_filter=True)` 接章节截取；解析器认章级标题（第X节/第X章）+ 截取只在章级边界开关（真 PDF 3 → 25 chunks）；`evals/retrieval_cases.jsonl`（20 条）+ `evals/retrieval_eval.py`（四组消融 + `--calibrate`）；README 写消融表；`pytest -q` → 149 passed | T2-09 |
 | 2026-12-23 | **S1 推进**：T1-09 完成（`market_data/` 适配层：4 Protocol + AKShare / 巨潮 / fixture / Tushare + 字段归一 + 出站闸门 + health；真实 fixture 集录制 + 投毒文档；`config` / `.env.example` / `requirements` 加外部数据源配置）；T1-12 完成（`rag/scan.py` + `suspicious` 写入 4 处）；T1-10 / T1-11 进行中（同步脚本、WAL、`.gitignore`、`sections.py`、`.md` 解析、`owner_user_id` 全链路已落地；还差 `seed_data` 改造与真 PDF 入库核对）；`pytest -q` → 142 passed | T1-10 收尾 → T1-11 收尾 → T1-13 |
 | 2026-12-23 | **S0 收口（T0-09）**：backend 注释 / 测试 docstring 旧文档名 → `contracts.md` / `S0`–`S9`（472 处，章节号不变）、旧窗口号 W0–W6 → S0–S9（85 处）、模型名统一为 `deepseek-v4-pro`、旧拒答节点名 → `guardrail_input` → `blocked` / `fixed_reply`；`.clinerules` 两份规则按 S0–S9 与 `design/README.md §5` 重写；`pytest -q` → 126 passed | T1-09 |
 | 2026-12-23 | **提交设计重组版**：`design/docs` 由 `00–21`（22 篇）改为 `S0–S9` 10 篇 + `contracts.md`；`design/README.md` 更新（误存成 `README.txt` 已改回 `.md`）；`DESIGN_SPEC.md` → `DESIGN-SPEC.md`；`HANDOVER` / `README` / `TASKS` / `PROGRESS` 同步；开发机 `pytest -q` → 126 passed | T0-09（①②）→ T1-09 |
 | 2026-12-21 | **设计全量对齐**：按第二轮评审改契约（approvals / trace 加 user_id、fixture 集与快照、事件顺序、截止时间、外部数据超时、MCP 服务账号等）与 S0–S9、TASKS；新增决策 D30–D38；PROGRESS / HANDOVER 瘦身并移除失效指引；必学目录对齐 | T1-09             |
-| 2026-12-21 | 契约合并为 `contracts.md`；第一轮评审修正（D20–D29）                                                                                                                                                                            | —                 |

@@ -23,19 +23,19 @@ from app.scripts import seed_data
 
 
 def _make_xlsx(tmp_path: Path) -> Path:
-    """用 S0 seed_data 生成 300750 2026Q3 样例 xlsx（含合并单元格/多级表头/页码噪声）。"""
+    """生成 300750 2026Q3 样例 xlsx（含合并单元格/多级表头/页码噪声；数值取自 fixture 集）。"""
     path = tmp_path / "300750_2026Q3_report.xlsx"
     seed_data.write_financial_xlsx(
-        seed_data.COMPANY_BY_CODE["300750"], "2026Q3", seed_data.METRICS[("300750", "2026Q3")], path
+        seed_data.sample_company("300750"), "2026Q3", seed_data.sample_metrics("300750", "2026Q3"), path
     )
     return path
 
 
 def _make_pdf(tmp_path: Path) -> Path:
-    """用 S0 seed_data 生成 300750 2026Q3 样例 pdf（含页眉/页码噪声 + 跨行折行段落）。"""
+    """生成 300750 2026Q3 样例 pdf（含页眉/页码噪声 + 跨行折行段落；数值取自 fixture 集）。"""
     path = tmp_path / "300750_2026Q3_report.pdf"
     seed_data.write_financial_pdf(
-        seed_data.COMPANY_BY_CODE["300750"], "2026Q3", seed_data.METRICS[("300750", "2026Q3")], path
+        seed_data.sample_company("300750"), "2026Q3", seed_data.sample_metrics("300750", "2026Q3"), path
     )
     return path
 
@@ -80,8 +80,9 @@ def test_parse_xlsx_produces_xml_table_and_drops_noise(tmp_path: Path) -> None:
     rows = root.findall("row")
     assert len(rows) == 10
     pairs = {(r.findtext("metric"), r.findtext("value"), r.findtext("period")) for r in rows}
-    assert ("营业收入", "2160.8", "2026Q3") in pairs
-    assert ("资产负债率", "85", "2026Q3") in pairs  # 85.0 浮点格式化为 "85"
+    expected = seed_data.sample_metrics("300750", "2026Q3")
+    assert ("营业收入", f"{expected['revenue']:.1f}", "2026Q3") in pairs
+    assert ("资产负债率", f"{expected['debt_ratio']:.1f}", "2026Q3") in pairs
 
     # 去噪：页码行 / 页眉噪声 / 空值字符串都不应出现在解析文本里
     assert "第 1 页" not in doc.text
@@ -93,7 +94,7 @@ def test_parse_xlsx_produces_xml_table_and_drops_noise(tmp_path: Path) -> None:
     assert "经营情况讨论与分析" in sections
     assert "风险提示" in sections
     narrative = " ".join(b.text for b in doc.blocks if b.kind == "paragraph" and b.section == "经营情况讨论与分析")
-    assert "85.0%" in narrative
+    assert f"{expected['debt_ratio']:.1f}%" in narrative
 
 
 def test_parse_pdf_produces_xml_table_and_merges_wrapped_lines(tmp_path: Path) -> None:
@@ -107,15 +108,16 @@ def test_parse_pdf_produces_xml_table_and_merges_wrapped_lines(tmp_path: Path) -
     rows = root.findall("row")
     assert len(rows) == 10
     pairs = {(r.findtext("metric"), r.findtext("value")) for r in rows}
-    assert ("营业收入", "2160.8") in pairs
-    assert ("资产负债率", "85") in pairs  # 与 xlsx 同口径：数值统一 format_number（85.0 → "85"）
+    expected = seed_data.sample_metrics("300750", "2026Q3")
+    assert ("营业收入", f"{expected['revenue']:.1f}") in pairs
+    assert ("资产负债率", f"{expected['debt_ratio']:.1f}") in pairs  # 与 xlsx 同口径
     # 页码来源：PDF 表格 block 带真实页码
     assert doc.tables[0].page == 1
 
-    # 折行合并：“研发费用同比” + “增长明显。” → 同一段落（无断句残片）
+    # 折行合并：长段落在 PDF 里被折成多行，解析后应还原为同一段（关键短语不被拆断）
     narrative = " ".join(b.text for b in doc.blocks if b.kind == "paragraph")
-    assert "研发费用同比增长明显。" in narrative
-    assert "偿债压力与融资成本需重点关注。" in narrative
+    assert "主要财务指标见上表" in narrative
+    assert f"资产负债率 {expected['debt_ratio']:.1f}%" in narrative
 
     # 去噪：页眉“示例数据 仅供演示（mock）”与页脚“第 1 页”都不在文本中
     assert "第 1 页" not in doc.text

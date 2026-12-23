@@ -106,25 +106,25 @@ def test_joint_index_is_used(tmp_path: Path) -> None:
     assert not any(line.startswith("SCAN financial_metrics") for line in plan), plan
 
 
-def test_seed_data_works_with_full_schema_and_queryable(tmp_path: Path) -> None:
-    """S0 seed_data 优先执行 S1 的 14 表 schema.sql，重建后数据可被 query_financial_db 只读查询。
+def test_fixture_db_builds_full_schema_and_is_queryable(tmp_path: Path) -> None:
+    """T1-10：`seed_data.build_fixture_db` 用 fixture 集建 17 表库，数据可被 query_financial_db 只读查询。
 
-    同时验证 g01 / g12 两个 golden 场景所需数值：茅台 2026Q3 营业收入 1297.5；宁德时代 2026Q3 资产负债率 85.0。
+    数值来自录制 fixture（真实接口）：这里只断言“能查到、口径对”，不再写死虚构数字。
     """
-    # generate_all 会写入 tmp_path/seed.sqlite（执行 schema.sql）+ 8 个样例文件
-    result = seed_data.generate_all(tmp_path)
-    assert result["financial_metrics"] == 40
-    db_path = tmp_path / "seed.sqlite"
+    db_path = tmp_path / "fixture.sqlite"
+    result = seed_data.build_fixture_db(db_path, ingest_docs=False)
+    assert result["stocks"] == 4 and result["financial_metrics"] > 0
 
     conn = db.connect_readonly(db_path)
     try:
-        # 14 表齐全（seed 不再走 3 表 fallback）
+        # 17 表齐全
         assert db.missing_tables(conn) == []
-        assert conn.execute("SELECT COUNT(*) FROM financial_metrics").fetchone()[0] == 40
+        assert conn.execute("SELECT COUNT(*) FROM financial_metrics").fetchone()[0] == result["financial_metrics"]
     finally:
         conn.close()
 
-    maotai = db.query_financial_db("600519", "2026Q3", ["revenue"], db_path=db_path)
-    assert maotai[0].value == pytest.approx(1297.5)
-    catl = db.query_financial_db("300750", "2026Q3", ["debt_ratio"], db_path=db_path)
-    assert catl[0].value == pytest.approx(85.0)
+    maotai = db.query_financial_db("600519", "2026Q3", ["operate_income"], db_path=db_path)
+    assert maotai and maotai[0].unit == "元" and maotai[0].value > 0
+    # 派生指标由代码算：资产负债率在 (0, 100] 内；地产 / 银行 > 80%
+    estate = db.query_financial_db("600606", "2026Q3", ["debt_ratio"], db_path=db_path)
+    assert estate and 80 < estate[0].value <= 100

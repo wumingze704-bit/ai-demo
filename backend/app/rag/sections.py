@@ -92,17 +92,26 @@ def _looks_like_section_heading(line: str) -> bool:
 def filter_report_blocks(doc: ParsedDocument) -> tuple[ParsedDocument, SectionStats]:
     """按章节保留块：目标章节的标题 / 段落 / 表格 + 三大报表主表；其余丢弃并统计命中率。
 
+    捕获开关只在**章级**标题（`第X节 / 第X章`）处重新判定：章内的小标题（`一、` / `1、`）不能把
+    “管理层讨论与分析”里的正文关掉——真实年报里这两级标题是混着用的（踩过的坑）。
     返回新的 `ParsedDocument`（不原地改入参）+ `SectionStats`。
     """
     stats = SectionStats(total_blocks=len(doc.blocks))
     kept: list[ParsedBlock] = []
-    current_target = False       # 当前遍历到的章节是否是目标章节
+    in_target = False            # 当前是否在目标章节内
     seen_sections: set[str] = set()
     for block in doc.blocks:
         if block.kind in ("title", "heading"):
             heading_text = block.text
-            current_target = is_target_section(heading_text) or is_statement_title(heading_text)
-            if current_target:
+            is_chapter = bool(_HEADING_LINE_RE.match(heading_text))
+            hit = is_target_section(heading_text) or is_statement_title(heading_text)
+            if is_chapter:
+                # 章级标题：重新判定开关（进入目标章 / 离开目标章）
+                in_target = hit
+            elif hit:
+                # 章内小标题命中目标关键词（如“一、经营情况讨论”）：开启捕获，但不关掉已开的
+                in_target = True
+            if hit or in_target:
                 kept.append(block)
                 if heading_text not in seen_sections:
                     seen_sections.add(heading_text)
@@ -111,10 +120,9 @@ def filter_report_blocks(doc: ParsedDocument) -> tuple[ParsedDocument, SectionSt
                 stats.dropped_sections += 1
             continue
         # 正文 / 表格：所属章节命中才保留；表格另外按“三大报表主表”兜底（表在附注章节里也能留下）
-        in_target = current_target or is_target_section(block.section)
-        if in_target or (block.kind == "table" and is_statement_title(block.section)):
+        if in_target or is_target_section(block.section):
             kept.append(block)
-        elif block.kind == "table" and is_statement_title(block.text[:60]):
+        elif block.kind == "table" and (is_statement_title(block.section) or is_statement_title(block.text[:60])):
             kept.append(block)
     stats.kept_blocks = len(kept)
     logger.info(
